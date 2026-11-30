@@ -90,6 +90,9 @@ export async function sendClientAccountInvitation(params: {
   referenceNumber: string;
 }): Promise<SendEmailResult> {
   const { email, fullName, invitationUrl, referenceNumber } = params;
+  const safeFullName = escapeHtml(fullName);
+  const safeInvitationUrl = escapeHtml(invitationUrl);
+  const safeReferenceNumber = escapeHtml(referenceNumber);
 
   const html = `
     <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; background-color: #FAF9F6; padding: 40px 20px; color: #0A192F;">
@@ -100,12 +103,12 @@ export async function sendClientAccountInvitation(params: {
         </div>
 
         <p style="font-size: 14px; line-height: 1.6; color: #2D3748;">
-          Dear ${fullName},
+          Dear ${safeFullName},
         </p>
 
         <p style="font-size: 14px; line-height: 1.6; color: #2D3748;">
           Your formal client registration with R3 Contingencies has been recorded under reference:
-          <strong style="color: #0A192F; font-family: monospace;">${referenceNumber}</strong>.
+          <strong style="color: #0A192F; font-family: monospace;">${safeReferenceNumber}</strong>.
         </p>
 
         <p style="font-size: 14px; line-height: 1.6; color: #2D3748;">
@@ -113,14 +116,14 @@ export async function sendClientAccountInvitation(params: {
         </p>
 
         <div style="text-align: center; margin: 32px 0;">
-          <a href="${invitationUrl}" style="background-color: #0A192F; color: #FAF9F6; padding: 14px 28px; text-decoration: none; font-size: 12px; letter-spacing: 1.5px; text-transform: uppercase; font-weight: 600; display: inline-block; border: 1px solid #1A2E4C;">
+          <a href="${safeInvitationUrl}" style="background-color: #0A192F; color: #FAF9F6; padding: 14px 28px; text-decoration: none; font-size: 12px; letter-spacing: 1.5px; text-transform: uppercase; font-weight: 600; display: inline-block; border: 1px solid #1A2E4C;">
             Activate Client Account
           </a>
         </div>
 
         <p style="font-size: 12px; line-height: 1.5; color: #718096;">
           If the button above does not render, paste the following link directly into your browser:<br/>
-          <span style="font-family: monospace; word-break: break-all; color: #4A5568;">${invitationUrl}</span>
+          <span style="font-family: monospace; word-break: break-all; color: #4A5568;">${safeInvitationUrl}</span>
         </p>
 
         <div style="border-top: 1px solid #E2DDD3; margin-top: 36px; padding-top: 20px; font-size: 11px; color: #A0AEC0; line-height: 1.4;">
@@ -133,7 +136,7 @@ export async function sendClientAccountInvitation(params: {
 
   return dispatchEmail({
     to: email,
-    subject: `R3 Contingencies — Account Invitation [Ref: ${referenceNumber}]`,
+    subject: `R3 Contingencies — Account Invitation [Ref: ${safeReferenceNumber}]`,
     html
   });
 }
