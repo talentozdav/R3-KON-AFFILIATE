@@ -44,22 +44,9 @@ class DatabaseStore {
   }
 
   private seedProductionAdmin() {
-    // Only configure legitimate administrative governance accounts
-    // Default admin uses the updated production email: services@r3-konaffiliate.online
-    const adminPass = hashPassword('R3Network@2026!');
-
-    this.users = [
-      {
-        id: 'usr_governance_admin',
-        email: 'services@r3-konaffiliate.online',
-        fullName: 'R3 Governance & Compliance Officer',
-        role: 'super_admin',
-        status: 'active',
-        passwordHash: adminPass.hash,
-        passwordSalt: adminPass.salt,
-        createdAt: new Date().toISOString()
-      }
-    ];
+    // No default administrator or reusable credentials are seeded into memory.
+    // Production administrators must be provisioned through Supabase Auth.
+    this.users = [];
 
     // Standard unapproved commercial rule templates (kept inactive until authorized by R3 leadership)
     this.commissionRules = [
@@ -97,10 +84,10 @@ class DatabaseStore {
       {
         id: 'aud_init_001',
         action: 'SYSTEM_INITIALIZED',
-        actorEmail: 'services@r3-konaffiliate.online',
+        actorEmail: 'system@r3.local',
         actorRole: 'super_admin',
         targetType: 'auth',
-        targetId: 'usr_governance_admin',
+        targetId: 'system',
         details: 'Production database initialized with clean empty registries. Zero demo data.',
         timestamp: new Date().toISOString(),
         ipAddress: '127.0.0.1'
