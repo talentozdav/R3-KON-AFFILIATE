@@ -1,7 +1,7 @@
 import express from 'express';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import dotenv from 'dotenv';
+import 'dotenv/config';
 import { authMiddleware } from './server/middleware/auth.js';
 import { authRouter } from './server/routes/auth.js';
 import { applicationsRouter } from './server/routes/applications.js';
@@ -13,7 +13,6 @@ import { clientRouter } from './server/routes/client.js';
 import { kycRouter } from './server/routes/kyc.js';
 import { checkDatabaseConnectivity, getSupabaseConfigStatus } from './server/supabase.js';
 
-dotenv.config();
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
