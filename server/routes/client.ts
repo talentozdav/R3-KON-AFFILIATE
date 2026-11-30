@@ -244,10 +244,10 @@ clientRouter.post('/register', async (req: Request, res: Response) => {
         email: normalizedEmail
       },
       emailSent,
-      emailStatus: emailSent ? 'sent' : 'queued',
+      emailStatus: emailSent ? 'sent' : 'failed',
       message: emailSent
         ? 'Client registration recorded. Your account creation invitation has been dispatched to your email.'
-        : 'Client registration recorded. Note: Transactional email delivery is queued for dispatch.'
+        : 'Client registration is saved, but the invitation email could not be dispatched. Please contact R3 support to request a new invitation.'
     });
   } catch (err: any) {
     console.error('[R3 Client Register Error]:', err);
