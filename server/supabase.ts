@@ -378,21 +378,15 @@ export async function verifySupabaseToken(token: string): Promise<AuthenticatedU
         if (affiliate?.status !== 'active') roles.delete('affiliate');
 
         const allowedRoles = ['super_admin', 'affiliate_manager', 'finance_manager', 'compliance_officer', 'affiliate', 'client'];
-        const availableRoles = Array.from(roles).filter(role => allowedRoles.includes(role)) as AuthenticatedUser['roles'];
-        const requestedActiveRole = user.app_metadata?.r3_active_role;
-        const activeRole = availableRoles?.includes(requestedActiveRole)
-          ? requestedActiveRole
-          : profile?.role && availableRoles?.includes(profile.role as any)
-            ? profile.role
-            : clientProfile
-              ? 'client'
-              : affiliate
-                ? 'affiliate'
-                : (user.user_metadata?.role as any) || 'client';
+        const availableRoles = Array.from(roles).filter(role => allowedRoles.includes(role)) as NonNullable<AuthenticatedUser['roles']>;
+        if (!availableRoles.length) return null;
 
-        if (!availableRoles?.length) {
-          availableRoles?.push(activeRole);
-        }
+        const requestedActiveRole = user.app_metadata?.r3_active_role;
+        const activeRole = availableRoles.includes(requestedActiveRole)
+          ? requestedActiveRole
+          : profile?.role && availableRoles.includes(profile.role as any)
+            ? profile.role
+            : availableRoles[0];
 
         const status = activeRole === 'client'
           ? clientProfile?.status || 'active'
