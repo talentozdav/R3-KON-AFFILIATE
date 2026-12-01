@@ -218,13 +218,15 @@ export async function sendClientRegistrationConfirmation(params: {
   referenceNumber: string;
 }): Promise<SendEmailResult> {
   const { email, fullName, referenceNumber } = params;
+  const safeFullName = escapeHtml(fullName);
+  const safeReferenceNumber = escapeHtml(referenceNumber);
 
   const html = `
     <div style="font-family: sans-serif; background-color: #FAF9F6; padding: 40px 20px; color: #0A192F;">
       <div style="max-width: 600px; margin: 0 auto; background: #ffffff; border: 1px solid #E2DDD3; padding: 36px;">
-        <h3 style="font-family: Georgia, serif; color: #0A192F; margin: 0 0 12px 0;">Registration Confirmed</h3>
+        <h3 style="font-family: Georgia, serif; color: #0A192F; margin: 0 0 12px 0;">Registration Received</h3>
         <p style="font-size: 14px; color: #2D3748; line-height: 1.6;">
-          Dear ${fullName}, your registration has been logged under reference <strong>${referenceNumber}</strong>. An account activation link will arrive shortly.
+          Dear ${safeFullName}, your client registration has been received under reference <strong>${safeReferenceNumber}</strong>. R3 will review your registration and send your account activation link immediately after approval.
         </p>
       </div>
     </div>
@@ -232,7 +234,7 @@ export async function sendClientRegistrationConfirmation(params: {
 
   return dispatchEmail({
     to: email,
-    subject: `R3 Contingencies — Registration Confirmed [${referenceNumber}]`,
+    subject: `R3 Contingencies — Client Registration Received [${safeReferenceNumber}]`,
     html
   });
 }
