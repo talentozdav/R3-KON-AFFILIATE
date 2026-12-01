@@ -18,6 +18,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({ isOpen, onClose, onSucce
 
   // Sign in fields
   const [loginEmail, setLoginEmail] = useState('');
+  const [loginReference, setLoginReference] = useState('');
   const [loginPassword, setLoginPassword] = useState('');
 
   // Activation fields
@@ -76,7 +77,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({ isOpen, onClose, onSucce
     setErrorMsg(null);
 
     try {
-      await login(loginEmail.trim(), loginPassword);
+      await login(loginEmail.trim(), loginPassword, loginReference.trim());
       onSuccess();
       onClose();
     } catch (err: any) {
@@ -249,6 +250,20 @@ export const LoginModal: React.FC<LoginModalProps> = ({ isOpen, onClose, onSucce
                 required
                 className="w-full text-xs px-3.5 py-2.5 border border-stone-300 focus:outline-hidden focus:border-[#0A192F] bg-white transition-colors"
               />
+            </div>
+
+            <div>
+              <label className="block text-[11px] uppercase tracking-wider text-stone-700 font-medium mb-1">
+                Client / Affiliate Reference Number
+              </label>
+              <input
+                type="text"
+                value={loginReference}
+                onChange={(e) => setLoginReference(e.target.value.toUpperCase())}
+                placeholder="e.g. R3-CLT-000123 or R3-APP-2026-1234"
+                className="w-full text-xs px-3.5 py-2.5 border border-stone-300 focus:outline-hidden focus:border-[#0A192F] bg-white transition-colors"
+              />
+              <p className="text-[10px] text-stone-500 mt-1">Required for client and affiliate accounts. Staff accounts may leave this blank.</p>
             </div>
 
             <div>
