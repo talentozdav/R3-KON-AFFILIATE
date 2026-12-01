@@ -46,7 +46,7 @@ authRouter.get('/me', async (req: AuthenticatedRequest, res: Response) => {
   }
 
   let affiliateData = null;
-  if (req.user.role === 'affiliate' && req.user.affiliateId) {
+  if ((req.user.role === 'affiliate' || req.user.roles?.includes('affiliate')) && req.user.affiliateId) {
     affiliateData = await getAffiliateById(req.user.affiliateId);
   }
 
