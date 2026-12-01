@@ -43,7 +43,8 @@ import {
   isProduction,
   supabaseAdmin,
   resolveAppOrigin,
-  createClientActivationToken
+  createClientActivationToken,
+  createAffiliateActivationToken
 } from '../supabase.js';
 import { sendClientAccountInvitation, sendAffiliateApprovalActivation, sendAffiliateApplicationStatusUpdate, sendConversionRecordedNotice, sendPayoutConfirmation } from '../services/mailer.js';
 import { triggerPostApprovalKycWorkflow } from '../services/kyc.js';
@@ -567,8 +568,15 @@ adminRouter.post('/applications/:id/review', requireRoles('super_admin', 'affili
     let notificationEmailSent: boolean | undefined;
     if (status !== 'SUBMITTED') {
       try {
+        const affiliateActivationToken = status === 'APPROVED'
+          ? createAffiliateActivationToken({
+              applicationId: updated.id,
+              referenceNumber: updated.referenceNumber,
+              email: updated.email
+            })
+          : undefined;
         const activationUrl = status === 'APPROVED'
-          ? `${resolveAppOrigin(req)}/?mode=activate&ref=${encodeURIComponent(updated.referenceNumber)}&email=${encodeURIComponent(updated.email)}`
+          ? `${resolveAppOrigin(req)}/?mode=activate&ref=${encodeURIComponent(updated.referenceNumber)}&email=${encodeURIComponent(updated.email)}&token=${encodeURIComponent(affiliateActivationToken!)}`
           : undefined;
         const emailResult = await sendAffiliateApplicationStatusUpdate({
           email: updated.email,
