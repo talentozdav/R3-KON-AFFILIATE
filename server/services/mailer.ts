@@ -395,6 +395,45 @@ export async function sendConversionRecordedNotice(params: {
   });
 }
 
+
+/**
+ * Event 7b: Affiliate Payout Confirmation
+ */
+export async function sendPayoutConfirmation(params: {
+  email: string;
+  fullName: string;
+  payoutReference: string;
+  amount: number;
+  currency: string;
+  paymentReference: string;
+}): Promise<SendEmailResult> {
+  const safeName = escapeHtml(params.fullName);
+  const safePayoutRef = escapeHtml(params.payoutReference);
+  const safePaymentRef = escapeHtml(params.paymentReference);
+  const safeAmount = escapeHtml(`${params.currency} ${Number(params.amount).toFixed(2)}`);
+
+  const html = `
+    <div style="font-family:Arial,sans-serif;background:#FAF9F6;padding:32px 16px;color:#0A192F;">
+      <div style="max-width:600px;margin:0 auto;background:#fff;border:1px solid #E2DDD3;padding:32px;">
+        <h2 style="font-family:Georgia,serif;">R3 CONTINGENCIES</h2>
+        <h3>Affiliate Payout Processed</h3>
+        <p>Dear ${safeName},</p>
+        <p>Your R3 affiliate payout has been recorded as paid.</p>
+        <p><strong>Payout reference:</strong> ${safePayoutRef}</p>
+        <p><strong>Amount:</strong> ${safeAmount}</p>
+        <p><strong>Payment reference:</strong> ${safePaymentRef}</p>
+        <p style="font-size:12px;color:#64748b;margin-top:28px;">If you have questions about this payment, contact services@r3-konaffiliate.online.</p>
+      </div>
+    </div>
+  `;
+
+  return dispatchEmail({
+    to: params.email,
+    subject: `R3 Global Affiliate Network — Payout Processed [${params.payoutReference}]`,
+    html
+  });
+}
+
 /**
  * Event 8: Administrative Notice
  */
