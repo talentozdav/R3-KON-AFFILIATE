@@ -351,7 +351,7 @@ adminRouter.post('/client-registrations/:id/status', requireRoles('super_admin',
           });
           const invitationUrl = `${origin}/client-portal?mode=activate&ref=${encodeURIComponent(
             existingReg.referenceNumber
-          )}&email=${encodeURIComponent(existingReg.email)}&token=${encodeURIComponent(activationToken)}`;
+          )}&email=${encodeURIComponent(existingReg.email)}&token=${encodeURIComponent(activationToken)}&next=verification`;
           const mailResult = await sendClientAccountInvitation({
             email: existingReg.email,
             fullName: existingReg.fullName,
