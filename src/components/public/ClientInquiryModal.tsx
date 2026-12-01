@@ -128,7 +128,7 @@ export const ClientInquiryModal: React.FC<ClientInquiryModalProps> = ({
               Confidential Intake &amp; Registration Confirmed
             </span>
             <h3 className="font-serif text-2xl text-[#0A192F] font-normal mb-2">
-              Client Registration Submitted
+              Client Registration Received
             </h3>
 
             {referenceNumber && (
@@ -138,7 +138,7 @@ export const ClientInquiryModal: React.FC<ClientInquiryModalProps> = ({
             )}
 
             <p className="text-xs text-stone-600 leading-relaxed font-light mb-4 max-w-sm mx-auto">
-              Your registration has been confirmed. {emailDispatched ? 'An account activation invitation has been dispatched to your email address.' : 'Your account invitation is queued for dispatch.'} Use the activation link in your invitation email to configure your password and access the private Client Portal.
+              Your registration has been received. {emailDispatched ? 'A receipt has been sent to your email address.' : 'Your receipt email could not be sent, but your registration is safely recorded.'} R3 will review your details and send your account activation link as soon as your registration is approved.
             </p>
 
             {referralCode && (
@@ -163,7 +163,7 @@ export const ClientInquiryModal: React.FC<ClientInquiryModalProps> = ({
                 International Client Intake Gateway
               </span>
               <h3 className="font-serif text-2xl text-[#0A192F] font-normal">
-                Register as Client / Confidential Inquiry
+                Client Membership Registration
               </h3>
               <p className="text-xs text-stone-600 mt-1 font-light">
                 Register an individual, corporate, or family office mandate from any jurisdiction worldwide under confidential review.
