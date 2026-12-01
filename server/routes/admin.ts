@@ -44,7 +44,7 @@ import {
   resolveAppOrigin,
   createClientActivationToken
 } from '../supabase.js';
-import { sendClientAccountInvitation, sendAffiliateApprovalActivation } from '../services/mailer.js';
+import { sendClientAccountInvitation, sendAffiliateApprovalActivation, sendAffiliateApplicationStatusUpdate } from '../services/mailer.js';
 import { triggerPostApprovalKycWorkflow } from '../services/kyc.js';
 
 export const adminRouter = Router();
@@ -524,9 +524,31 @@ adminRouter.post('/applications/:id/review', requireRoles('super_admin', 'affili
       req.ip
     );
 
+    // Notify the applicant after the status change is durably saved.
+    let notificationEmailSent: boolean | undefined;
+    if (status !== 'SUBMITTED') {
+      try {
+        const emailResult = await sendAffiliateApplicationStatusUpdate({
+          email: updated.email,
+          fullName: updated.fullName,
+          referenceNumber: updated.referenceNumber,
+          status,
+          statusNotes
+        });
+        notificationEmailSent = emailResult.success;
+        if (!emailResult.success) {
+          console.warn('[R3 Application Review] Status notification was not sent:', emailResult.error);
+        }
+      } catch (mailErr: any) {
+        notificationEmailSent = false;
+        console.warn('[R3 Application Review] Status notification error:', mailErr.message);
+      }
+    }
+
     res.json({
       success: true,
       message: `Application ${updated.referenceNumber} updated to ${status}.`,
+      notificationEmailSent,
       application: updated
     });
   } catch (err: any) {
