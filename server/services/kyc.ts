@@ -41,6 +41,10 @@ export type KycDocumentType =
   | 'gov_id_back'
   | 'passport'
   | 'national_id'
+  | 'drivers_license_front'
+  | 'drivers_license_back'
+  | 'proof_of_address'
+  | 'ssn_document'
   | 'selfie'
   | 'liveness_capture'
   | 'supplemental';
@@ -1079,6 +1083,10 @@ export async function createClientKycUploadUrl(
     'gov_id_back',
     'passport',
     'national_id',
+    'drivers_license_front',
+    'drivers_license_back',
+    'proof_of_address',
+    'ssn_document',
     'selfie',
     'liveness_capture',
     'supplemental'
@@ -1354,9 +1362,16 @@ export async function submitClientKycVerification(
 
   const hasDoc = (types: KycDocumentType[]) => docs.some(d => types.includes(d.documentType));
 
+  if (!hasDoc(['proof_of_address'])) {
+    missingErrors.proofOfAddress = 'A recent proof-of-address image or PDF is required.';
+  }
+
   if (isUS) {
     if (!verification.ssnProvided || !verification.ssnLast4) {
       missingErrors.ssn = 'US Social Security Number (tokenized/encrypted for US regulatory compliance) is required.';
+    }
+    if (!hasDoc(['ssn_document'])) {
+      missingErrors.ssnDocument = 'A photo of your Social Security card or official SSN evidence is required for US applicants.';
     }
     if (verification.governmentIdType === 'passport') {
       if (!hasDoc(['passport', 'gov_id_front'])) {
