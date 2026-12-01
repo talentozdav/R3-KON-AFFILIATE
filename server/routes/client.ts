@@ -241,6 +241,13 @@ clientRouter.post('/activate', async (req: Request, res: Response) => {
       });
     }
 
+    if (registration.status !== 'APPROVED') {
+      return res.status(403).json({
+        error: 'Registration Not Approved',
+        message: 'Your client registration must be approved by R3 before you can activate your account. Your activation link will be sent after approval.'
+      });
+    }
+
     if (
       referenceNumber &&
       typeof referenceNumber === 'string' &&
