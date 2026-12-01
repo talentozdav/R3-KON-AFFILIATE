@@ -144,6 +144,8 @@ export const ClientKycVerification: React.FC<ClientKycVerificationProps> = ({
       : getUploadedDoc(['gov_id_front', 'national_id']);
   const backDoc = getUploadedDoc(['gov_id_back']);
   const selfieDoc = getUploadedDoc(['liveness_capture', 'selfie']);
+  const proofOfAddressDoc = getUploadedDoc(['proof_of_address']);
+  const ssnDocumentDoc = getUploadedDoc(['ssn_document']);
   const supplementalDocs = documents.filter(d => d.uploadStatus === 'uploaded' && d.documentType === 'supplemental');
 
   const stopCamera = () => {
@@ -810,6 +812,37 @@ export const ClientKycVerification: React.FC<ClientKycVerificationProps> = ({
                 </div>
               )}
             </div>
+
+            {/* Mandatory proof of current residential / registered address */}
+            <div className="bg-white border border-[#E2DDD3] p-5">
+              <div className="flex items-center justify-between gap-3 mb-2">
+                <h4 className="text-xs font-semibold uppercase tracking-wider text-[#0A192F]">Proof of Address *</h4>
+                {proofOfAddressDoc && <span className="text-[10px] text-emerald-700 inline-flex items-center gap-1"><CheckCircle2 className="w-3 h-3" /> Uploaded</span>}
+              </div>
+              <p className="text-[11px] text-stone-500 mb-3">Upload a recent utility bill, bank statement, government letter or other accepted proof showing your name and address. JPG, PNG, WEBP or PDF; maximum 10 MB.</p>
+              {proofOfAddressDoc && <p className="text-[11px] text-stone-600 mb-2">{proofOfAddressDoc.originalFilename} · {formatBytes(proofOfAddressDoc.fileSizeBytes)}</p>}
+              <label className="inline-flex items-center gap-2 px-4 py-2 border border-stone-300 text-[11px] uppercase tracking-wider cursor-pointer hover:border-[#0A192F]">
+                <Upload className="w-3.5 h-3.5" /> {proofOfAddressDoc ? 'Replace Proof of Address' : 'Upload Proof of Address'}
+                <input type="file" accept="image/jpeg,image/png,image/webp,application/pdf" className="hidden" disabled={!isEditable || uploadingDocType === 'proof_of_address'} onChange={e => handleFileSelected('proof_of_address', e.target.files?.[0] || null)} />
+              </label>
+              {fieldErrors.proofOfAddress && <p className="text-[11px] text-red-600 mt-2">{fieldErrors.proofOfAddress}</p>}
+            </div>
+
+            {isUS && (
+              <div className="bg-white border border-[#E2DDD3] p-5">
+                <div className="flex items-center justify-between gap-3 mb-2">
+                  <h4 className="text-xs font-semibold uppercase tracking-wider text-[#0A192F]">Social Security Card / SSN Evidence *</h4>
+                  {ssnDocumentDoc && <span className="text-[10px] text-emerald-700 inline-flex items-center gap-1"><CheckCircle2 className="w-3 h-3" /> Uploaded</span>}
+                </div>
+                <p className="text-[11px] text-stone-500 mb-3">Upload a clear photo of your Social Security card or official SSN evidence. This is required only for US applicants and is stored in restricted compliance storage.</p>
+                {ssnDocumentDoc && <p className="text-[11px] text-stone-600 mb-2">{ssnDocumentDoc.originalFilename} · {formatBytes(ssnDocumentDoc.fileSizeBytes)}</p>}
+                <label className="inline-flex items-center gap-2 px-4 py-2 border border-stone-300 text-[11px] uppercase tracking-wider cursor-pointer hover:border-[#0A192F]">
+                  <Upload className="w-3.5 h-3.5" /> {ssnDocumentDoc ? 'Replace SSN Evidence' : 'Upload SSN Evidence'}
+                  <input type="file" accept="image/jpeg,image/png,image/webp,application/pdf" className="hidden" disabled={!isEditable || uploadingDocType === 'ssn_document'} onChange={e => handleFileSelected('ssn_document', e.target.files?.[0] || null)} />
+                </label>
+                {fieldErrors.ssnDocument && <p className="text-[11px] text-red-600 mt-2">{fieldErrors.ssnDocument}</p>}
+              </div>
+            )}
 
             {/* Supplemental Documentation (when Action Required or optional extra proof) */}
             {(kycState.verificationStatus === 'action_required' || supplementalDocs.length > 0) && (
