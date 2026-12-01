@@ -426,7 +426,7 @@ adminRouter.post('/client-registrations/:id/resend-invite', requireRoles('super_
     });
     const invitationUrl = `${origin}/client-portal?mode=activate&ref=${encodeURIComponent(
       reg.referenceNumber
-    )}&email=${encodeURIComponent(reg.email)}&token=${encodeURIComponent(signedToken)}`;
+    )}&email=${encodeURIComponent(reg.email)}&token=${encodeURIComponent(signedToken)}&next=verification`;
 
     const emailResult = await sendClientAccountInvitation({
       email: reg.email,
