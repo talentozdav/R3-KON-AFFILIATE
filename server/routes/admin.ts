@@ -657,10 +657,11 @@ adminRouter.post('/applications/:id/activate', requireRoles('super_admin', 'affi
       }
       const existingAuth = listData?.users?.find(u => u.email?.toLowerCase() === app.email.toLowerCase());
       if (existingAuth) {
-        const [{ data: existingProfile }, { data: existingClientProfile }] = await Promise.all([
-          supabaseAdmin.from('profiles').select('role').eq('id', existingAuth.id).maybeSingle(),
-          supabaseAdmin.from('client_profiles').select('id').eq('id', existingAuth.id).maybeSingle()
-        ]);
+        const { data: existingProfile } = await supabaseAdmin
+          .from('profiles')
+          .select('role')
+          .eq('id', existingAuth.id)
+          .maybeSingle();
 
         const protectedRoles = ['super_admin', 'affiliate_manager', 'finance_manager', 'compliance_officer'];
         if (existingProfile && protectedRoles.includes(existingProfile.role)) {
