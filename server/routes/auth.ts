@@ -335,32 +335,36 @@ authRouter.post('/activate', async (req: AuthenticatedRequest, res: Response) =>
 
           const { data: existingClientProfile } = await supabaseAdmin
             .from('client_profiles')
-            .select('id')
+            .select('id,status')
             .eq('id', existing.id)
             .maybeSingle();
 
-          if (existingClientProfile) {
-            return res.status(409).json({
-              error: 'Account Conflict',
-              message: 'This email is registered as a Client Portal account and cannot be overwritten by affiliate activation.'
-            });
-          }
-
-          if (existing.last_sign_in_at || existing.email_confirmed_at) {
-            return res.status(409).json({
-              error: 'Account Conflict',
-              message: 'An authenticated account already exists for this email address. Please sign in or contact governance.'
-            });
-          }
-
           userId = existing.id;
-          const { error: updErr } = await supabaseAdmin.auth.admin.updateUserById(userId, {
-            password,
-            email_confirm: true,
-            user_metadata: { role: 'affiliate', full_name: application.fullName }
-          });
-          if (updErr) {
-            return res.status(500).json({ error: `Failed to update auth credentials: ${updErr.message}` });
+          if (existingClientProfile) {
+            // A current client is allowed to add an affiliate membership. Verify the
+            // password they already use; never replace an existing client's password.
+            const existingLogin = await signInWithSupabasePassword(normalizedEmail, password);
+            if (existingLogin?.error || !existingLogin?.data?.user) {
+              return res.status(401).json({
+                error: 'Existing Client Authentication Required',
+                message: 'This email already has a Client Portal account. Enter your existing Client Portal password to add the affiliate partnership to the same account.'
+              });
+            }
+          } else {
+            if (existing.last_sign_in_at || existing.email_confirmed_at) {
+              return res.status(409).json({
+                error: 'Account Conflict',
+                message: 'An authenticated account already exists for this email address. Please contact R3 support.'
+              });
+            }
+            const { error: updErr } = await supabaseAdmin.auth.admin.updateUserById(userId, {
+              password,
+              email_confirm: true,
+              user_metadata: { role: 'affiliate', full_name: application.fullName }
+            });
+            if (updErr) {
+              return res.status(500).json({ error: `Failed to update auth credentials: ${updErr.message}` });
+            }
           }
         } else {
           return res.status(400).json({ error: `Failed to create auth credentials: ${authErr.message}` });
