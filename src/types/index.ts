@@ -269,6 +269,10 @@ export type KycDocumentType =
   | 'gov_id_back'
   | 'passport'
   | 'national_id'
+  | 'drivers_license_front'
+  | 'drivers_license_back'
+  | 'proof_of_address'
+  | 'ssn_document'
   | 'selfie'
   | 'liveness_capture'
   | 'supplemental';
