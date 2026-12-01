@@ -567,12 +567,16 @@ adminRouter.post('/applications/:id/review', requireRoles('super_admin', 'affili
     let notificationEmailSent: boolean | undefined;
     if (status !== 'SUBMITTED') {
       try {
+        const activationUrl = status === 'APPROVED'
+          ? `${resolveAppOrigin(req)}/?mode=activate&ref=${encodeURIComponent(updated.referenceNumber)}&email=${encodeURIComponent(updated.email)}`
+          : undefined;
         const emailResult = await sendAffiliateApplicationStatusUpdate({
           email: updated.email,
           fullName: updated.fullName,
           referenceNumber: updated.referenceNumber,
           status,
-          statusNotes
+          statusNotes,
+          activationUrl
         });
         notificationEmailSent = emailResult.success;
         if (!emailResult.success) {
