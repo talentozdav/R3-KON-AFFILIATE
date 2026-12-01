@@ -262,7 +262,7 @@ authRouter.post('/login', async (req: AuthenticatedRequest, res: Response) => {
 
 // 3. Partner Account Activation (Approved Applicants activate account & set password)
 authRouter.post('/activate', async (req: AuthenticatedRequest, res: Response) => {
-  const { email, referenceNumber, password, token } = req.body;
+  const { email, referenceNumber, password, token: activationToken } = req.body;
 
   if (!email || typeof email !== 'string' || !referenceNumber || typeof referenceNumber !== 'string' || !password) {
     return res.status(400).json({ error: 'Email, application reference number, and new password are required.' });
@@ -292,7 +292,7 @@ authRouter.post('/activate', async (req: AuthenticatedRequest, res: Response) =>
       });
     }
 
-    const tokenCheck = verifyAffiliateActivationToken(String(token || ''), {
+    const tokenCheck = verifyAffiliateActivationToken(String(activationToken || ''), {
       applicationId: application.id,
       referenceNumber: application.referenceNumber,
       email: normalizedEmail
