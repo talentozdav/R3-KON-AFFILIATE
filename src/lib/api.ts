@@ -83,10 +83,10 @@ export const api = {
     return res;
   },
 
-  async activateAccount(email: string, referenceNumber: string, password: string): Promise<{ success: boolean; token: string; user: User; message: string }> {
+  async activateAccount(email: string, referenceNumber: string, password: string, activationToken?: string): Promise<{ success: boolean; token: string; user: User; message: string }> {
     const res = await request<{ success: boolean; token: string; user: User; message: string }>('/api/auth/activate', {
       method: 'POST',
-      body: JSON.stringify({ email, referenceNumber, password })
+      body: JSON.stringify({ email, referenceNumber, password, token: activationToken })
     });
     setAuthToken(res.token);
     return res;
