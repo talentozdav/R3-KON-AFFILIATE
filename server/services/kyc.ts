@@ -248,6 +248,19 @@ export function validateMimeAndMagicBytes(
   return { valid: true, mimeType: cleanMime };
 }
 
+function assertKycDocumentAllowed(documentType: KycDocumentType, country: string, mimeType: AllowedKycMimeType): void {
+  if (documentType === 'ssn_document' && !isUnitedStatesJurisdiction(country)) {
+    const err = new Error('SSN document uploads are only accepted for US applicants.') as Error & { status?: number };
+    err.status = 400;
+    throw err;
+  }
+  if (mimeType === 'application/pdf' && !['proof_of_address', 'supplemental'].includes(documentType)) {
+    const err = new Error('This document must be uploaded as a photo (JPEG, PNG or WEBP).') as Error & { status?: number };
+    err.status = 400;
+    throw err;
+  }
+}
+
 function getExtensionForMime(mimeType: AllowedKycMimeType): string {
   switch (mimeType) {
     case 'image/jpeg':
@@ -1103,6 +1116,7 @@ export async function createClientKycUploadUrl(
     err.status = 400;
     throw err;
   }
+  assertKycDocumentAllowed(params.documentType, verification.country, cleanMime);
 
   const size = Number(params.fileSizeBytes);
   if (!Number.isFinite(size) || size <= 0 || size > KYC_MAX_FILE_BYTES) {
@@ -1162,6 +1176,7 @@ export async function confirmClientKycUploadedDocument(
     err.status = 400;
     throw err;
   }
+  assertKycDocumentAllowed(params.documentType, verification.country, cleanMime);
 
   if (!supabaseAdmin) {
     throw new Error('Supabase Storage confirmation requires live Supabase configuration.');
@@ -1241,6 +1256,7 @@ export async function uploadClientKycDocumentDirect(
     err.status = 400;
     throw err;
   }
+  assertKycDocumentAllowed(params.documentType, verification.country, fileCheck.mimeType);
 
   const checksum = crypto.createHash('sha256').update(buffer).digest('hex');
   const ext = getExtensionForMime(fileCheck.mimeType);
