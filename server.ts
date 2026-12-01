@@ -11,6 +11,7 @@ import { referralsRouter } from './server/routes/referrals.js';
 
 import { clientRouter } from './server/routes/client.js';
 import { kycRouter } from './server/routes/kyc.js';
+import { resendWebhookRouter } from './server/routes/resend-webhook.js';
 import { checkDatabaseConnectivity, getSupabaseConfigStatus } from './server/supabase.js';
 
 
@@ -21,6 +22,10 @@ export const app = express();
 const PORT = Number(process.env.PORT) || 3000;
 const isProduction = process.env.NODE_ENV === 'production';
 const isVercel = Boolean(process.env.VERCEL);
+
+// Resend signature verification requires the untouched raw request bytes.
+// Mount this route before JSON parsing and authentication middleware.
+app.use('/api/webhooks/resend', express.raw({ type: 'application/json', limit: '1mb' }), resendWebhookRouter);
 
 app.use(express.json({ limit: '6mb' }));
 app.use(express.static(path.resolve(__dirname, 'public')));
