@@ -84,8 +84,6 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ onClose }) => {
   // Modals & Action States
   const [selectedApp, setSelectedApp] = useState<AffiliateApplication | null>(null);
   const [appReviewNotes, setAppReviewNotes] = useState('');
-  const [activationCode, setActivationCode] = useState('');
-  const [activationRate, setActivationRate] = useState(10.0);
 
   // Client CRM Modal & Action States
   const [selectedClientForNotes, setSelectedClientForNotes] = useState<ClientRegistration | null>(null);
@@ -225,20 +223,6 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ onClose }) => {
       fetchAllData();
     } catch (err: any) {
       alert(err.message || 'Error updating application status');
-    }
-  };
-
-  // 2. Activate Approved Application
-  const handleActivateApp = async () => {
-    if (!selectedApp) return;
-    try {
-      await api.activateApplication(selectedApp.id, activationCode || undefined, Number(activationRate));
-      setSelectedApp(null);
-      setActivationCode('');
-      fetchAllData();
-      alert(`Application ${selectedApp.referenceNumber} has been activated into a live Affiliate Partner!`);
-    } catch (err: any) {
-      alert(err.message || 'Error activating affiliate');
     }
   };
 
@@ -1635,48 +1619,18 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ onClose }) => {
               </button>
             </div>
 
-            {/* Activation Section (Only if approved and not yet activated) */}
+            {/* Activation is now self-service after approval. */}
             {selectedApp.status === 'APPROVED' && !selectedApp.activatedAffiliateId && (
               <div className="mt-6 pt-6 border-t border-stone-300 bg-emerald-50/50 p-6 border border-emerald-200">
                 <span className="text-[10px] uppercase tracking-widest text-emerald-800 font-semibold block mb-1">
-                  Step 2 · Partner Account Provisioning
+                  Next Step · Secure Partner Activation
                 </span>
-                <h4 className="font-serif text-lg text-[#0A192F] mb-3">
-                  Activate into Live Affiliate Partner
+                <h4 className="font-serif text-lg text-[#0A192F] mb-2">
+                  Activation Link Sent Automatically
                 </h4>
-                <div className="grid grid-cols-2 gap-4 mb-4">
-                  <div>
-                    <label className="block text-[11px] uppercase tracking-wider text-stone-700 font-medium mb-1">
-                      Custom Referral Code (Optional)
-                    </label>
-                    <input
-                      type="text"
-                      value={activationCode}
-                      onChange={(e) => setActivationCode(e.target.value.toUpperCase())}
-                      placeholder="e.g. VANCE-R3"
-                      className="w-full text-xs font-mono px-3 py-2 border border-stone-300 bg-white"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[11px] uppercase tracking-wider text-stone-700 font-medium mb-1">
-                      Approved Commission Rate (%)
-                    </label>
-                    <input
-                      type="number"
-                      step="0.5"
-                      value={activationRate}
-                      onChange={(e) => setActivationRate(Number(e.target.value))}
-                      className="w-full text-xs font-mono px-3 py-2 border border-stone-300 bg-white"
-                    />
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={handleActivateApp}
-                  className="w-full py-2.5 bg-[#0A192F] text-[#FAF9F6] text-xs uppercase tracking-widest hover:bg-[#112240] transition-colors"
-                >
-                  Generate Affiliate ID & Activate Portal Access
-                </button>
+                <p className="text-xs text-stone-700 leading-relaxed">
+                  Once approved, the applicant receives a signed activation link at their registered email address. They enter their email, application reference number and choose a password. R3 creates the affiliate account and referral code when the applicant completes activation. No manual account provisioning is required here.
+                </p>
               </div>
             )}
           </div>
