@@ -18,6 +18,7 @@ import {
   createAffiliate,
   getAffiliates,
   getAffiliateByEmail,
+  getAffiliateById,
   getAffiliateByCode,
   generateUniqueReferralCode,
   updateAffiliateStatus,
@@ -44,7 +45,7 @@ import {
   resolveAppOrigin,
   createClientActivationToken
 } from '../supabase.js';
-import { sendClientAccountInvitation, sendAffiliateApprovalActivation, sendAffiliateApplicationStatusUpdate } from '../services/mailer.js';
+import { sendClientAccountInvitation, sendAffiliateApprovalActivation, sendAffiliateApplicationStatusUpdate, sendConversionRecordedNotice, sendPayoutConfirmation } from '../services/mailer.js';
 import { triggerPostApprovalKycWorkflow } from '../services/kyc.js';
 
 export const adminRouter = Router();
@@ -914,7 +915,29 @@ adminRouter.post('/commissions/:id/action', requireRoles('super_admin', 'finance
       req.ip
     );
 
-    res.json({ success: true, commission });
+    let notificationEmailSent: boolean | undefined;
+    if (action === 'approve' && commission?.affiliateId) {
+      try {
+        const affiliate = await getAffiliateById(commission.affiliateId);
+        if (affiliate) {
+          const emailResult = await sendConversionRecordedNotice({
+            email: affiliate.email,
+            fullName: affiliate.fullName,
+            transactionRef: commission.transactionReference || commission.commissionReference || id,
+            commissionEstimate: `${commission.currency || 'USD'} ${Number(commission.commissionAmount || 0).toFixed(2)}`
+          });
+          notificationEmailSent = emailResult.success;
+          if (!emailResult.success) console.warn('[R3 Commission] Affiliate notification was not sent:', emailResult.error);
+        } else {
+          notificationEmailSent = false;
+        }
+      } catch (mailErr: any) {
+        notificationEmailSent = false;
+        console.warn('[R3 Commission] Affiliate notification error:', mailErr.message);
+      }
+    }
+
+    res.json({ success: true, notificationEmailSent, commission });
   } catch (err: any) {
     res.status(500).json({ error: 'Failed to update commission', message: err.message });
   }
@@ -1043,13 +1066,33 @@ adminRouter.post('/payouts/:id/record-payment', requireRoles('super_admin', 'fin
       'PAYOUT_DISBURSED',
       'payout',
       id,
-      `Settled payout ${id} ($${payout.amount} USD). Bank Reference: ${paymentReference}`,
+      `Settled payout ${id} (${payout.amount} USD). Bank Reference: ${paymentReference}`,
       req.ip
     );
+
+    let notificationEmailSent = false;
+    try {
+      const affiliate = await getAffiliateById(payout.affiliateId);
+      if (affiliate) {
+        const emailResult = await sendPayoutConfirmation({
+          email: affiliate.email,
+          fullName: affiliate.fullName,
+          payoutReference: payout.payoutReference || id,
+          amount: Number(payout.amount),
+          currency: payout.currency || 'USD',
+          paymentReference: paymentReference.trim()
+        });
+        notificationEmailSent = emailResult.success;
+        if (!emailResult.success) console.warn('[R3 Payout] Affiliate payout email was not sent:', emailResult.error);
+      }
+    } catch (mailErr: any) {
+      console.warn('[R3 Payout] Affiliate payout email error:', mailErr.message);
+    }
 
     res.json({
       success: true,
       message: 'Payout recorded as paid.',
+      notificationEmailSent,
       payout
     });
   } catch (err: any) {
