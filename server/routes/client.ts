@@ -332,64 +332,71 @@ clientRouter.post('/activate', async (req: Request, res: Response) => {
       let userId = existing?.id;
 
       if (existing) {
-        const { data: staffProfile } = await supabaseAdmin
+        const { data: existingProfile } = await supabaseAdmin
           .from('profiles')
           .select('role')
           .eq('id', existing.id)
           .maybeSingle();
 
-        if (staffProfile) {
+        const protectedRoles = ['super_admin', 'affiliate_manager', 'finance_manager', 'compliance_officer'];
+        if (existingProfile && protectedRoles.includes(existingProfile.role)) {
           return res.status(403).json({
             error: 'Account Conflict',
-            message: 'This email address belongs to an existing staff or affiliate account and cannot be activated via client onboarding.'
+            message: 'This email address belongs to an R3 staff account and cannot be activated through client onboarding.'
           });
         }
 
         const { data: existingClientProfile } = await supabaseAdmin
           .from('client_profiles')
-          .select('id, status')
+          .select('id,status')
           .eq('id', existing.id)
           .maybeSingle();
 
-        if (existingClientProfile) {
-          return res.status(409).json({
-            error: 'Account Already Activated',
-            message: 'An active client profile already exists for this email address. Please sign in or use password recovery.'
-          });
-        }
-
-        // Prevent overwriting an already-confirmed/active auth account unless verified directly via Supabase session JWT for this invite
-        const alreadyActiveUser =
-          Boolean(existing.last_sign_in_at) ||
-          (Boolean(existing.email_confirmed_at) &&
-            existing.user_metadata?.registration_id !== registration.id &&
-            !verifiedViaSupabaseInviteJwt);
-
-        if (alreadyActiveUser) {
-          return res.status(409).json({
-            error: 'Account Conflict',
-            message: 'An authenticated account already exists for this email address and cannot have its password reset through public onboarding.'
-          });
-        }
-
-        if (verifiedAuthUserId && verifiedAuthUserId !== existing.id) {
-          return res.status(403).json({
-            error: 'Identity Mismatch',
-            message: 'Authenticated invitation identity does not match existing record.'
-          });
-        }
-
-        const { error: updErr } = await supabaseAdmin.auth.admin.updateUserById(existing.id, {
-          password,
-          email_confirm: true,
-          user_metadata: {
-            role: 'client',
-            full_name: registration.fullName,
-            registration_id: registration.id
+        const isExistingMember = Boolean(existingClientProfile) || existingProfile?.role === 'affiliate';
+        if (isExistingMember) {
+          // A verified affiliate or existing client may add the client membership to
+          // the same Auth identity. Their existing password is never overwritten.
+          const existingLogin = await signInWithSupabasePassword(normalizedEmail, password);
+          if (existingLogin?.error || !existingLogin?.data?.user) {
+            return res.status(401).json({
+              error: 'Existing Account Authentication Required',
+              message: 'This email already has an R3 portal account. Enter your existing password to add client membership to that same account.'
+            });
           }
+        } else {
+          const alreadyActiveUser =
+            Boolean(existing.last_sign_in_at) ||
+            (Boolean(existing.email_confirmed_at) &&
+              existing.user_metadata?.registration_id !== registration.id &&
+              !verifiedViaSupabaseInviteJwt);
+
+          if (alreadyActiveUser) {
+            return res.status(409).json({
+              error: 'Account Conflict',
+              message: 'An authenticated account already exists for this email address. Use its existing password or contact R3 support.'
+            });
+          }
+
+          const { error: updErr } = await supabaseAdmin.auth.admin.updateUserById(existing.id, {
+            password,
+            email_confirm: true,
+            user_metadata: {
+              role: 'client',
+              full_name: registration.fullName,
+              registration_id: registration.id
+            }
+          });
+          if (updErr) {
+            throw new Error(`Failed to activate client credentials: ${updErr.message}`);
+          }
+        }
+
+        const { data: authIdentity } = await supabaseAdmin.auth.admin.getUserById(existing.id);
+        const { error: personaErr } = await supabaseAdmin.auth.admin.updateUserById(existing.id, {
+          app_metadata: { ...(authIdentity?.user?.app_metadata || {}), r3_active_role: 'client' }
         });
-        if (updErr) {
-          throw new Error(`Failed to activate client credentials: ${updErr.message}`);
+        if (personaErr) {
+          throw new Error(`Failed to select client portal membership: ${personaErr.message}`);
         }
       } else {
         const { data: authData, error: authErr } = await supabaseAdmin.auth.admin.createUser({
