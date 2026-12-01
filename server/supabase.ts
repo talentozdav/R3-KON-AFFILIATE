@@ -109,6 +109,61 @@ export function verifyClientActivationToken(
   }
 }
 
+export function createAffiliateActivationToken(params: {
+  applicationId: string;
+  referenceNumber: string;
+  email: string;
+  ttlSeconds?: number;
+}): string {
+  const nowSec = Math.floor(Date.now() / 1000);
+  const payload = {
+    v: 1,
+    sub: params.applicationId,
+    ref: params.referenceNumber.trim().toUpperCase(),
+    email: params.email.trim().toLowerCase(),
+    iat: nowSec,
+    exp: nowSec + (params.ttlSeconds ?? 7 * 24 * 60 * 60)
+  };
+  const encodedPayload = Buffer.from(JSON.stringify(payload), 'utf8').toString('base64url');
+  const signature = crypto.createHmac('sha256', getClientActivationHmacKey())
+    .update(encodedPayload)
+    .digest('base64url');
+  return `${encodedPayload}.${signature}`;
+}
+
+export function verifyAffiliateActivationToken(
+  token: string,
+  expected: { applicationId: string; referenceNumber: string; email: string }
+): { valid: boolean; reason?: string } {
+  if (!token || typeof token !== 'string') return { valid: false, reason: 'Activation token is required.' };
+  const [encodedPayload, providedSignature, extra] = token.split('.');
+  if (!encodedPayload || !providedSignature || extra) return { valid: false, reason: 'Activation token format is invalid.' };
+
+  try {
+    const expectedSignature = crypto.createHmac('sha256', getClientActivationHmacKey())
+      .update(encodedPayload)
+      .digest('base64url');
+    const provided = Buffer.from(providedSignature, 'utf8');
+    const expectedBuffer = Buffer.from(expectedSignature, 'utf8');
+    if (provided.length !== expectedBuffer.length || !crypto.timingSafeEqual(provided, expectedBuffer)) {
+      return { valid: false, reason: 'Activation token signature is invalid.' };
+    }
+
+    const payload = JSON.parse(Buffer.from(encodedPayload, 'base64url').toString('utf8'));
+    if (payload?.v !== 1 || typeof payload.exp !== 'number' || payload.exp < Math.floor(Date.now() / 1000)) {
+      return { valid: false, reason: 'Activation token has expired or is invalid.' };
+    }
+    if (payload.sub !== expected.applicationId ||
+        String(payload.ref || '').toUpperCase() !== expected.referenceNumber.trim().toUpperCase() ||
+        String(payload.email || '').toLowerCase() !== expected.email.trim().toLowerCase()) {
+      return { valid: false, reason: 'Activation token does not match this application.' };
+    }
+    return { valid: true };
+  } catch {
+    return { valid: false, reason: 'Unable to verify activation token.' };
+  }
+}
+
 export interface SupabaseConfigStatus {
   supabaseUrl: string;
   projectRef: string | null;
