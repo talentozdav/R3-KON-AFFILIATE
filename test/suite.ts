@@ -1362,7 +1362,7 @@ async function runSuite() {
                     affiliate_id: 'aff-lead-1',
                     visitor_hash: 'vh-1',
                     is_unique: true,
-                    timestamp: new Date().toISOString()
+                    clicked_at: new Date().toISOString()
                   }],
                   error: null
                 });
@@ -1467,8 +1467,8 @@ async function runSuite() {
         if (refsRes.status !== 200) {
           throw new Error(`Expected 200 from /api/admin/referrals, got ${refsRes.status}: ${JSON.stringify(refsRes.body)}`);
         }
-        if (clicksOrderCol !== 'timestamp') {
-          throw new Error(`referral_clicks must order by 'timestamp' column, got '${clicksOrderCol}'`);
+        if (clicksOrderCol !== 'clicked_at') {
+          throw new Error(`referral_clicks must order by 'clicked_at' column, got '${clicksOrderCol}'`);
         }
         if (refsRes.body.leads?.[0]?.clientIdentifier !== 'Pacific Coast Logistics Corp') {
           throw new Error('Admin referrals endpoint missing mapped camelCase lead DTO');
