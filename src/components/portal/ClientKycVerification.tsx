@@ -141,8 +141,15 @@ export const ClientKycVerification: React.FC<ClientKycVerificationProps> = ({
   const frontDoc =
     governmentIdType === 'passport'
       ? getUploadedDoc(['passport', 'gov_id_front'])
-      : getUploadedDoc(['gov_id_front', 'national_id']);
-  const backDoc = getUploadedDoc(['gov_id_back']);
+      : governmentIdType === 'drivers_license'
+        ? getUploadedDoc(['drivers_license_front', 'gov_id_front', 'national_id'])
+        : getUploadedDoc(['gov_id_front', 'national_id']);
+  const backDoc = getUploadedDoc(['drivers_license_back', 'gov_id_back']);
+  const frontUploadType: KycDocumentType =
+    governmentIdType === 'passport' ? 'passport' :
+    governmentIdType === 'drivers_license' ? 'drivers_license_front' : 'gov_id_front';
+  const backUploadType: KycDocumentType =
+    governmentIdType === 'drivers_license' ? 'drivers_license_back' : 'gov_id_back';
   const selfieDoc = getUploadedDoc(['liveness_capture', 'selfie']);
   const proofOfAddressDoc = getUploadedDoc(['proof_of_address']);
   const ssnDocumentDoc = getUploadedDoc(['ssn_document']);
@@ -733,7 +740,7 @@ export const ClientKycVerification: React.FC<ClientKycVerificationProps> = ({
               <div className="p-4 border border-dashed border-stone-300 bg-stone-50/70 space-y-2">
                 <div className="flex items-center justify-between">
                   <span className="text-[11px] uppercase tracking-wider font-semibold text-[#0A192F]">
-                    {governmentIdType === 'passport' ? 'Passport Biodata Page *' : 'Government ID — Front Side *'}
+                    {governmentIdType === 'passport' ? 'Passport Biodata Page *' : governmentIdType === 'drivers_license' ? "Driver's Licence — Front Photo *" : 'Government ID — Front Side *'}
                   </span>
                   {frontDoc && (
                     <span className="text-[10px] font-mono text-emerald-700 flex items-center gap-1">
@@ -742,7 +749,7 @@ export const ClientKycVerification: React.FC<ClientKycVerificationProps> = ({
                   )}
                 </div>
                 <p className="text-[11px] text-stone-500 font-light">
-                  JPEG, PNG, WEBP or PDF (Max 10 MB). Ensure all four corners and text are sharp and legible.
+                  JPEG, PNG or WEBP photo (Max 10 MB). Ensure all four corners and text are sharp and legible.
                 </p>
                 {frontDoc && (
                   <div className="p-2 bg-white border border-stone-200 text-[11px] flex items-center justify-between font-mono">
@@ -752,7 +759,7 @@ export const ClientKycVerification: React.FC<ClientKycVerificationProps> = ({
                 )}
                 {isEditable && (
                   <label className="inline-flex items-center gap-2 px-3 py-1.5 bg-[#0A192F] hover:bg-[#112240] text-white text-[11px] uppercase tracking-wider cursor-pointer transition-colors">
-                    {uploadingDocType === (governmentIdType === 'passport' ? 'passport' : 'gov_id_front') ? (
+                    {uploadingDocType === frontUploadType ? (
                       <RefreshCw className="w-3.5 h-3.5 animate-spin" />
                     ) : (
                       <Upload className="w-3.5 h-3.5 text-[#D4AF37]" />
@@ -760,11 +767,11 @@ export const ClientKycVerification: React.FC<ClientKycVerificationProps> = ({
                     <span>{frontDoc ? 'Replace File' : 'Upload File'}</span>
                     <input
                       type="file"
-                      accept=".jpg,.jpeg,.png,.webp,.pdf,image/jpeg,image/png,image/webp,application/pdf"
+                      accept="image/jpeg,image/png,image/webp"
                       className="hidden"
                       onChange={e =>
                         handleFileSelected(
-                          governmentIdType === 'passport' ? 'passport' : 'gov_id_front',
+                          frontUploadType,
                           e.target.files?.[0] || null
                         )
                       }
@@ -779,7 +786,7 @@ export const ClientKycVerification: React.FC<ClientKycVerificationProps> = ({
                 <div className="p-4 border border-dashed border-stone-300 bg-stone-50/70 space-y-2">
                   <div className="flex items-center justify-between">
                     <span className="text-[11px] uppercase tracking-wider font-semibold text-[#0A192F]">
-                      Government ID — Back Side *
+                      {governmentIdType === 'drivers_license' ? "Driver's Licence — Back Photo *" : 'Government ID — Back Side *'}
                     </span>
                     {backDoc && (
                       <span className="text-[10px] font-mono text-emerald-700 flex items-center gap-1">
@@ -798,7 +805,7 @@ export const ClientKycVerification: React.FC<ClientKycVerificationProps> = ({
                   )}
                   {isEditable && (
                     <label className="inline-flex items-center gap-2 px-3 py-1.5 bg-[#0A192F] hover:bg-[#112240] text-white text-[11px] uppercase tracking-wider cursor-pointer transition-colors">
-                      {uploadingDocType === 'gov_id_back' ? (
+                      {uploadingDocType === backUploadType ? (
                         <RefreshCw className="w-3.5 h-3.5 animate-spin" />
                       ) : (
                         <Upload className="w-3.5 h-3.5 text-[#D4AF37]" />
@@ -806,9 +813,9 @@ export const ClientKycVerification: React.FC<ClientKycVerificationProps> = ({
                       <span>{backDoc ? 'Replace File' : 'Upload Back Side'}</span>
                       <input
                         type="file"
-                        accept=".jpg,.jpeg,.png,.webp,.pdf,image/jpeg,image/png,image/webp,application/pdf"
+                        accept="image/jpeg,image/png,image/webp"
                         className="hidden"
-                        onChange={e => handleFileSelected('gov_id_back', e.target.files?.[0] || null)}
+                        onChange={e => handleFileSelected(backUploadType, e.target.files?.[0] || null)}
                       />
                     </label>
                   )}
