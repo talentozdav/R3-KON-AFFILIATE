@@ -411,6 +411,12 @@ adminRouter.post('/client-registrations/:id/resend-invite', requireRoles('super_
     if (!reg) {
       return res.status(404).json({ error: 'Registration record not found.' });
     }
+    if (reg.status !== 'APPROVED') {
+      return res.status(403).json({ error: 'Client registration must be approved before an activation invitation can be sent.' });
+    }
+    if (reg.accountActivatedAt || reg.invitationStatus === 'accepted') {
+      return res.status(409).json({ error: 'This client account is already activated.' });
+    }
 
     const origin = resolveAppOrigin(req);
     const signedToken = createClientActivationToken({
