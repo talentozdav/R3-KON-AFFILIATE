@@ -1397,12 +1397,19 @@ export async function submitClientKycVerification(
       if (!hasDoc(['passport', 'gov_id_front'])) {
         missingErrors.govIdFront = 'Government ID / Passport biodata page image is required.';
       }
+    } else if (verification.governmentIdType === 'drivers_license') {
+      if (!hasDoc(['drivers_license_front', 'gov_id_front', 'national_id'])) {
+        missingErrors.govIdFront = 'Front photo of your driver\'s licence is required.';
+      }
+      if (!hasDoc(['drivers_license_back', 'gov_id_back'])) {
+        missingErrors.govIdBack = 'Back photo of your driver\'s licence is required.';
+      }
     } else {
-      if (!hasDoc(['gov_id_front', 'drivers_license' as any].filter(Boolean) as KycDocumentType[])) {
-        missingErrors.govIdFront = 'Front image of your government-issued ID is required.';
+      if (!hasDoc(['gov_id_front'])) {
+        missingErrors.govIdFront = 'Front photo of your government-issued ID is required.';
       }
       if (!hasDoc(['gov_id_back'])) {
-        missingErrors.govIdBack = 'Back image of your government-issued ID is required.';
+        missingErrors.govIdBack = 'Back photo of your government-issued ID is required.';
       }
     }
   } else {
@@ -1410,12 +1417,19 @@ export async function submitClientKycVerification(
       if (!hasDoc(['passport', 'gov_id_front'])) {
         missingErrors.govIdFront = 'Passport biodata page image is required.';
       }
+    } else if (verification.governmentIdType === 'drivers_license') {
+      if (!hasDoc(['drivers_license_front', 'gov_id_front', 'national_id'])) {
+        missingErrors.govIdFront = 'Front photo of your driver\'s licence is required.';
+      }
+      if (!hasDoc(['drivers_license_back', 'gov_id_back'])) {
+        missingErrors.govIdBack = 'Back photo of your driver\'s licence is required.';
+      }
     } else if (verification.governmentIdType) {
       if (!hasDoc(['gov_id_front', 'national_id'])) {
-        missingErrors.govIdFront = 'Front image of your national ID or driver\'s licence is required.';
+        missingErrors.govIdFront = 'Front photo of your national identity document is required.';
       }
       if (!hasDoc(['gov_id_back'])) {
-        missingErrors.govIdBack = 'Back image of your national ID or driver\'s licence is required.';
+        missingErrors.govIdBack = 'Back photo of your national identity document is required.';
       }
     }
   }
