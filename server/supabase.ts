@@ -1685,7 +1685,7 @@ function mapAuditLogRow(r: any) {
     targetId: r.target_id,
     details: r.details,
     ipAddress: r.ip_address || undefined,
-    timestamp: r.timestamp
+    timestamp: r.created_at
   };
 }
 
