@@ -19,7 +19,8 @@ import {
 } from '../supabase.js';
 import {
   sendClientAccountInvitation,
-  sendClientActivationConfirmation
+  sendClientActivationConfirmation,
+  sendClientRegistrationConfirmation
 } from '../services/mailer.js';
 import { AuthenticatedRequest, requireAuth, requireRoles } from '../middleware/auth.js';
 import { validateInternationalPhone, isValidEmail } from '../utils/validation.js';
@@ -166,69 +167,22 @@ clientRouter.post('/register', async (req: Request, res: Response) => {
       }
     }
 
-    // 4. Generate cryptographically signed activation token & production-domain URL
-    //    Email delivery failures below must NEVER roll back or erase the saved database records.
-    const origin = resolveAppOrigin(req);
-    const signedInvitationToken = createClientActivationToken({
-      registrationId: registration.id,
-      referenceNumber: registration.referenceNumber,
-      email: normalizedEmail
-    });
-    const activationRedirectUrl = `${origin}/client-portal?mode=activate&ref=${encodeURIComponent(
-      registration.referenceNumber
-    )}&email=${encodeURIComponent(normalizedEmail)}&token=${encodeURIComponent(signedInvitationToken)}`;
-    let invitationUrl = activationRedirectUrl;
-
-    if (supabaseAdmin) {
-      try {
-        const { data: linkData, error: linkErr } = await supabaseAdmin.auth.admin.generateLink({
-          type: 'invite',
-          email: normalizedEmail,
-          options: {
-            redirectTo: activationRedirectUrl,
-            data: {
-              full_name: fullName.trim(),
-              role: 'client',
-              registration_id: registration.id
-            }
-          }
-        });
-
-        if (!linkErr && linkData?.properties?.action_link) {
-          invitationUrl = linkData.properties.action_link;
-        } else if (linkErr) {
-          console.warn('[R3 Client Register] Supabase generateLink notice:', linkErr.message);
-        }
-      } catch (err: any) {
-        console.warn('[R3 Client Register] Auth invitation notice:', err.message);
-      }
-    }
-
-    // 5. Send Transactional Invitation Email safely
+    // 4. Send a registration receipt only. Account activation is intentionally
+    // deferred until an authorised R3 reviewer approves this registration.
     let emailSent = false;
     let emailError: string | undefined;
     try {
-      const emailResult = await sendClientAccountInvitation({
+      const emailResult = await sendClientRegistrationConfirmation({
         email: normalizedEmail,
         fullName: fullName.trim(),
-        invitationUrl,
         referenceNumber: registration.referenceNumber
       });
       emailSent = emailResult.success;
       emailError = emailResult.error;
     } catch (mailErr: any) {
       emailError = mailErr.message;
-      console.warn('[R3 Client Register] Email dispatch warning:', mailErr.message);
+      console.warn('[R3 Client Register] Confirmation email warning:', mailErr.message);
     }
-
-    // Update registration invitation status in database (non-fatal after registration insert)
-    await updateClientRegistrationInvitation(
-      registration.id,
-      emailSent ? 'sent' : 'failed',
-      emailError
-    ).catch(updErr => {
-      console.warn('[R3 Client Register] Invitation status update notice:', updErr.message);
-    });
 
     res.status(201).json({
       success: true,
@@ -246,8 +200,8 @@ clientRouter.post('/register', async (req: Request, res: Response) => {
       emailSent,
       emailStatus: emailSent ? 'sent' : 'failed',
       message: emailSent
-        ? 'Client registration recorded. Your account creation invitation has been dispatched to your email.'
-        : 'Client registration is saved, but the invitation email could not be dispatched. Please contact R3 support to request a new invitation.'
+        ? 'Your client registration has been received. R3 will review it and email your account activation link immediately after approval.'
+        : 'Your client registration has been saved. The confirmation email could not be sent; R3 will still review your application and you can request a status update using your reference number.'
     });
   } catch (err: any) {
     console.error('[R3 Client Register Error]:', err);
