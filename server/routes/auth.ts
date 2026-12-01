@@ -416,6 +416,12 @@ authRouter.post('/activate', async (req: AuthenticatedRequest, res: Response) =>
         throw new Error(`Database error linking activated affiliate: ${appUpdErr.message}`);
       }
 
+      // Mark affiliate as the active portal persona while preserving all other app metadata.
+      const { data: currentAuthUser } = await supabaseAdmin.auth.admin.getUserById(userId);
+      await supabaseAdmin.auth.admin.updateUserById(userId, {
+        app_metadata: { ...(currentAuthUser?.user?.app_metadata || {}), r3_active_role: 'affiliate' }
+      });
+
       // 5. Generate real Supabase Auth session token
       const signInResult = await signInWithSupabasePassword(normalizedEmail, password);
       token = signInResult?.data?.session?.access_token || '';
@@ -436,9 +442,18 @@ authRouter.post('/activate', async (req: AuthenticatedRequest, res: Response) =>
         req.ip
       ).catch(err => console.warn('[R3 Affiliate Activation] Audit log notice:', err.message));
 
+      const { data: clientMembership } = await supabaseAdmin
+        .from('client_profiles')
+        .select('id,membership_tier')
+        .eq('id', userId)
+        .maybeSingle();
+      const accountRoles = clientMembership ? ['client', 'affiliate'] : ['affiliate'];
+
       return res.json({
         success: true,
-        message: 'Affiliate partnership account successfully activated. You may now access the Affiliate Dashboard.',
+        message: clientMembership
+          ? 'Affiliate partnership added to your existing R3 account. Your client membership remains active.'
+          : 'Affiliate partnership account successfully activated. You may now access the Affiliate Dashboard.',
         token,
         affiliateNumber: affiliate.affiliateNumber,
         referralCode: affiliate.referralCode,
@@ -447,8 +462,12 @@ authRouter.post('/activate', async (req: AuthenticatedRequest, res: Response) =>
           email: normalizedEmail,
           fullName: application.fullName,
           role: 'affiliate',
+          roles: accountRoles,
           status: 'active',
-          affiliate
+          affiliate,
+          affiliateId: affiliate.id,
+          clientId: clientMembership?.id,
+          membershipTier: clientMembership?.membership_tier
         }
       });
     }
