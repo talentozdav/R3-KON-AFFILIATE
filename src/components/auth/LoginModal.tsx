@@ -121,7 +121,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({ isOpen, onClose, onSucce
         await refreshUser();
         msg = res.message;
       } else {
-        msg = await activateAccount(activateEmail.trim(), cleanRef, activatePassword);
+        msg = await activateAccount(activateEmail.trim(), cleanRef, activatePassword, activateToken.trim() || undefined);
       }
       setSuccessMsg(msg || 'Account activated successfully. Accessing portal...');
       setTimeout(() => {
