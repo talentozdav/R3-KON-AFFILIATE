@@ -1165,6 +1165,7 @@ async function runSuite() {
           admin: {
             listUsers: async () => ({ data: { users: [] }, error: null }),
             getUserById: async () => ({ data: { user: { app_metadata: {} } }, error: null }),
+            updateUserById: async () => ({ data: { user: { id: 'auth-aff-uid-1' } }, error: null }),
             createUser: async ({ email }: any) => ({
               data: { user: { id: 'auth-aff-uid-1', email } },
               error: null
@@ -1432,7 +1433,8 @@ async function runSuite() {
                   return { data: { id: 'admin-uid-1', email: 'services@r3-konaffiliate.online', full_name: 'Director', role: 'super_admin', status: 'active' }, error: null };
                 }
                 return { data: null, error: null };
-              }
+              },
+              eq: async () => ({ data: [], error: null })
             }),
             order: (col: string) => {
               if (table === 'referral_clicks') clicksOrderCol = col;
