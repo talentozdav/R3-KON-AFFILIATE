@@ -11,6 +11,7 @@ export interface User {
   email: string;
   fullName: string;
   role: UserRole;
+  roles?: UserRole[];
   status: 'active' | 'suspended' | 'pending_activation';
   affiliate?: Affiliate | null;
   clientId?: string;
