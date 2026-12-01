@@ -7,7 +7,7 @@ interface AuthContextType {
   isAuthenticated: boolean;
   isLoading: boolean;
   login: (email: string, password?: string, referenceNumber?: string) => Promise<void>;
-  activateAccount: (email: string, referenceNumber: string, password: string) => Promise<string>;
+  activateAccount: (email: string, referenceNumber: string, password: string, activationToken?: string) => Promise<string>;
   logout: () => Promise<void>;
   switchPersona: (email: string) => Promise<void>;
   refreshUser: () => Promise<void>;
@@ -56,10 +56,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
-  const activateAccount = async (email: string, referenceNumber: string, password: string) => {
+  const activateAccount = async (email: string, referenceNumber: string, password: string, activationToken?: string) => {
     setIsLoading(true);
     try {
-      const res = await api.activateAccount(email, referenceNumber, password);
+      const res = await api.activateAccount(email, referenceNumber, password, activationToken);
       setUser(res.user);
       return res.message;
     } finally {
