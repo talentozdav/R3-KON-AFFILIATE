@@ -265,6 +265,54 @@ export async function sendAffiliateRegistrationConfirmation(params: {
   });
 }
 
+
+/**
+ * Event 5b: Affiliate Application Status Update
+ * Sent whenever an administrator changes an application's review status.
+ */
+export async function sendAffiliateApplicationStatusUpdate(params: {
+  email: string;
+  fullName: string;
+  referenceNumber: string;
+  status: string;
+  statusNotes?: string;
+}): Promise<SendEmailResult> {
+  const safeName = escapeHtml(params.fullName);
+  const safeRef = escapeHtml(params.referenceNumber);
+  const safeStatus = escapeHtml(params.status.replace(/_/g, ' '));
+  const safeNotes = escapeHtml(params.statusNotes || '');
+  const statusMessage = params.status === 'APPROVED'
+    ? 'Your partnership application has been approved. R3 will provide or display the next account activation step through the Affiliate Portal.'
+    : params.status === 'REJECTED'
+      ? 'After review, R3 is unable to approve your partnership application at this time.'
+      : params.status === 'INFORMATION_REQUESTED'
+        ? 'The review team needs additional information before it can complete the assessment. Please review the message below and respond through the R3 contact channel.'
+        : params.status === 'UNDER_REVIEW'
+          ? 'Your partnership application is now under review by the R3 team.'
+          : 'Your partnership application status has been updated by the R3 review team.';
+
+  const html = `
+    <div style="font-family: Arial, sans-serif; background:#FAF9F6; padding:32px 16px; color:#0A192F;">
+      <div style="max-width:600px; margin:0 auto; background:#fff; border:1px solid #E2DDD3; padding:32px;">
+        <h2 style="font-family:Georgia,serif; margin:0 0 20px;">R3 CONTINGENCIES</h2>
+        <h3 style="margin:0 0 12px;">Partnership Application Update</h3>
+        <p>Dear ${safeName},</p>
+        <p>${statusMessage}</p>
+        <p>Application reference: <strong>${safeRef}</strong></p>
+        <p>Current status: <strong>${safeStatus}</strong></p>
+        ${safeNotes ? `<div style="padding:16px; background:#f8fafc; border:1px solid #e2e8f0;"><strong>Message from the review team</strong><p style="white-space:pre-wrap;">${safeNotes}</p></div>` : ''}
+        <p style="font-size:12px;color:#64748b;margin-top:28px;">For assistance, contact services@r3-konaffiliate.online.</p>
+      </div>
+    </div>
+  `;
+
+  return dispatchEmail({
+    to: params.email,
+    subject: `R3 Global Affiliate Network — Application Status: ${params.status.replace(/_/g, ' ')} [${params.referenceNumber}]`,
+    html
+  });
+}
+
 export const sendAffiliateApplicationConfirmation = sendAffiliateRegistrationConfirmation;
 
 /**
