@@ -178,9 +178,17 @@ authRouter.post('/login', async (req: AuthenticatedRequest, res: Response) => {
 
         // Store the selected portal persona in trusted app_metadata. Membership authorization
         // is still checked from database records on every request.
-        await supabaseAdmin.auth.admin.updateUserById(data.user.id, {
+        const { error: personaUpdateError } = await supabaseAdmin.auth.admin.updateUserById(data.user.id, {
           app_metadata: { ...(data.user.app_metadata || {}), r3_active_role: role }
         });
+        if (personaUpdateError) {
+          return res.status(500).json({
+            error: 'Unable to select portal membership',
+            message: personaUpdateError.message
+          });
+        }
+        const refreshedSignIn = await signInWithSupabasePassword(normalizedEmail, password);
+        const sessionToken = refreshedSignIn?.data?.session?.access_token || data.session.access_token;
 
         const affiliateData = affiliateRow ? mapAffiliateRow(affiliateRow) : null;
         await recordAuditLog(
@@ -195,7 +203,7 @@ authRouter.post('/login', async (req: AuthenticatedRequest, res: Response) => {
 
         return res.json({
           success: true,
-          token: data.session.access_token,
+          token: sessionToken,
           user: {
             id: data.user.id,
             email: data.user.email,
