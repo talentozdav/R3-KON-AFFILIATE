@@ -37,6 +37,7 @@ import {
   resolveSupabaseConfig,
   setSupabaseAdminForTesting,
   createClientActivationToken,
+  createAffiliateActivationToken,
   resolveAppOrigin
 } from '../server/supabase.js';
 import { validateInternationalPhone as validateServerPhone } from '../server/utils/validation.js';
@@ -222,15 +223,23 @@ async function runSuite() {
 
     // 5. Client Activation & Login (with mandatory invitation token enforcement)
     await runTest('5. Client activation rejects public token-less requests and succeeds with valid invitation token', async () => {
-      // Negative check 1: public request without invitation token must be rejected
+      // Registration must be approved before any activation token is accepted.
       const unauthActRes = await makeRequest(serverUrl, 'POST', '/api/client/activate', {
         email: clientEmail,
         referenceNumber: clientRefNumber,
         password: 'ClientPassword2026!'
       });
-      if (unauthActRes.status !== 401 && unauthActRes.status !== 403) {
-        throw new Error(`Expected 401/403 without invitation token, got ${unauthActRes.status}`);
+      if (unauthActRes.status !== 403) {
+        throw new Error(`Expected 403 before admin approval, got ${unauthActRes.status}`);
       }
+      const approval = await makeRequest(
+        serverUrl,
+        'POST',
+        `/api/admin/client-registrations/${encodeURIComponent(clientRegistrationId)}/status`,
+        { status: 'APPROVED' },
+        adminAuthHeader
+      );
+      if (approval.status !== 200) throw new Error(`Client approval failed: ${approval.status} ${JSON.stringify(approval.body)}`);
 
       // Negative check 2: forged / mismatched token must be rejected
       const badTokenRes = await makeRequest(serverUrl, 'POST', '/api/client/activate', {
@@ -261,6 +270,7 @@ async function runSuite() {
       // Login
       const loginRes = await makeRequest(serverUrl, 'POST', '/api/client/login', {
         email: clientEmail,
+        referenceNumber: clientRefNumber,
         password: 'ClientPassword2026!'
       });
       if (loginRes.status !== 200) throw new Error(`Login failed: ${loginRes.status}: ${JSON.stringify(loginRes.body)}`);
@@ -852,11 +862,8 @@ async function runSuite() {
         if (!capturedLeadRow || capturedLeadRow.referral_code !== 'PARTNER-R3') {
           throw new Error('Referral attribution did not record referral_leads entry');
         }
-        if (!capturedRedirectTo.startsWith('https://r3-konaffiliate.online/client-portal?')) {
-          throw new Error(`Invitation redirect URL must use https://r3-konaffiliate.online, got: ${capturedRedirectTo}`);
-        }
-        if (!capturedRedirectTo.includes('token=')) {
-          throw new Error('Invitation redirect URL must embed a signed activation token');
+        if (capturedRedirectTo) {
+          throw new Error('Client registration must not generate an activation link before R3 approval');
         }
         if (res.body.registrationSaved !== true || res.body.emailSent !== false || res.body.emailStatus !== 'queued') {
           throw new Error(`Expected honest emailSent=false & emailStatus=queued, got: ${JSON.stringify(res.body)}`);
@@ -908,7 +915,7 @@ async function runSuite() {
                   email: targetEmail,
                   country: 'United States',
                   service_category: 'Executive Contingency Retainer',
-                  status: 'PENDING',
+                  status: 'APPROVED',
                   invitation_status: 'sent',
                   created_at: new Date().toISOString(),
                   updated_at: new Date().toISOString()
@@ -1172,9 +1179,11 @@ async function runSuite() {
 
       setSupabaseAdminForTesting(mockActivateSupabase);
       try {
+        const activationToken = createAffiliateActivationToken({ applicationId: 'app-act-1', referenceNumber: appRef, email: affEmail });
         const res = await makeRequest(serverUrl, 'POST', '/api/auth/activate', {
           email: affEmail,
           referenceNumber: appRef,
+          token: activationToken,
           password: 'PartnerPassword2026!'
         });
 
@@ -1903,42 +1912,8 @@ async function runSuite() {
         token,
         password: 'UkClientPassword2026!'
       });
-      if (actRes.status !== 200) throw new Error(`Expected 200 activating client, got ${actRes.status}`);
-      ukClientAuthHeader = { Authorization: `Bearer ${actRes.body.token}` };
-
-      // Self-activation must NOT approve registration!
-      const statusRes = await makeRequest(serverUrl, 'GET', '/api/kyc/status', null, ukClientAuthHeader);
-      if (statusRes.status !== 200) throw new Error(`Expected 200 on GET /api/kyc/status, got ${statusRes.status}`);
-      if (statusRes.body.registrationStatus !== 'PENDING' || statusRes.body.registrationApproved !== false) {
-        throw new Error(`Expected PENDING & registrationApproved=false after activation, got ${JSON.stringify(statusRes.body)}`);
-      }
-      if (statusRes.body.canStartVerification !== false) {
-        throw new Error('Expected canStartVerification === false for PENDING client');
-      }
-
-      // Blocked from saving KYC draft, uploading KYC doc, or submitting KYC while PENDING
-      const draftRes = await makeRequest(
-        serverUrl,
-        'PUT',
-        '/api/kyc/draft',
-        { addressLine1: '10 Downing Chambers' },
-        ukClientAuthHeader
-      );
-      if (draftRes.status !== 403) throw new Error(`Expected 403 on KYC draft when PENDING, got ${draftRes.status}`);
-
-      const uploadRes = await makeRequest(
-        serverUrl,
-        'POST',
-        '/api/kyc/documents',
-        {
-          documentType: 'passport',
-          filename: 'passport.png',
-          mimeType: 'image/png',
-          contentBase64: VALID_PNG_BASE64
-        },
-        ukClientAuthHeader
-      );
-      if (uploadRes.status !== 403) throw new Error(`Expected 403 on KYC upload when PENDING, got ${uploadRes.status}`);
+      if (actRes.status !== 403) throw new Error(`Expected 403 activation before approval, got ${actRes.status}`);
+      if (ukClientAuthHeader.Authorization) throw new Error('Unapproved client unexpectedly received an authenticated session');
     });
 
     // 44. Admin Approval Triggers Post-Approval KYC Workflow without Marking KYC Approved
@@ -1951,6 +1926,19 @@ async function runSuite() {
         adminAuthHeader
       );
       if (approveRes.status !== 200) throw new Error(`Expected 200 approving client, got ${approveRes.status}`);
+      const activationToken = createClientActivationToken({
+        registrationId: ukClientRegId,
+        referenceNumber: ukClientRef,
+        email: ukClientEmail
+      });
+      const activation = await makeRequest(serverUrl, 'POST', '/api/client/activate', {
+        email: ukClientEmail,
+        referenceNumber: ukClientRef,
+        token: activationToken,
+        password: 'UkClientPassword2026!'
+      });
+      if (activation.status !== 200) throw new Error(`Expected 200 activating approved client, got ${activation.status}: ${JSON.stringify(activation.body)}`);
+      ukClientAuthHeader = { Authorization: `Bearer ${activation.body.token}` };
       if (!approveRes.body.kycVerification || approveRes.body.kycVerification.verificationStatus !== 'not_started') {
         throw new Error(`Expected kycVerification initialized at not_started, got ${JSON.stringify(approveRes.body)}`);
       }
@@ -2078,6 +2066,15 @@ async function runSuite() {
       if (passUpload.status !== 201) throw new Error(`Expected 201 for passport upload, got ${passUpload.status}`);
       ukPassportDocId = passUpload.body.document.id;
 
+      const proofUpload = await makeRequest(
+        serverUrl,
+        'POST',
+        '/api/kyc/documents',
+        { documentType: 'proof_of_address', filename: 'uk-proof.png', mimeType: 'image/png', contentBase64: VALID_PNG_BASE64 },
+        ukClientAuthHeader
+      );
+      if (proofUpload.status !== 201) throw new Error(`Expected 201 for proof-of-address upload, got ${proofUpload.status}`);
+
       const selfieUpload = await makeRequest(
         serverUrl,
         'POST',
@@ -2159,6 +2156,8 @@ async function runSuite() {
       for (const [docType, filename, mime, data] of [
         ['gov_id_front', 'ny-dl-front.png', 'image/png', VALID_PNG_BASE64],
         ['gov_id_back', 'ny-dl-back.png', 'image/png', VALID_PNG_BASE64],
+        ['proof_of_address', 'ny-proof-address.png', 'image/png', VALID_PNG_BASE64],
+        ['ssn_document', 'ssn-card.png', 'image/png', VALID_PNG_BASE64],
         ['liveness_capture', 'camera-selfie.jpg', 'image/jpeg', VALID_JPEG_BASE64]
       ] as const) {
         const up = await makeRequest(
@@ -2186,7 +2185,6 @@ async function runSuite() {
           postalCode: '10022',
           governmentIdType: 'drivers_license',
           governmentIdNumber: 'NYDL98765432',
-          ssn: rawSsn,
           livenessMethod: 'camera_capture',
           livenessVerified: true,
           consentAccepted: true
@@ -2197,8 +2195,8 @@ async function runSuite() {
         throw new Error(`US KYC submit failed: ${usSubmit.status}: ${JSON.stringify(usSubmit.body)}`);
       }
       usVerificationId = usSubmit.body.verification.id;
-      if (usSubmit.body.verification.ssnMasked !== '***-**-6789') {
-        throw new Error(`Expected masked SSN ***-**-6789, got ${usSubmit.body.verification.ssnMasked}`);
+      if (usSubmit.body.verification.ssnProvided === true) {
+        throw new Error('SSN should be handled as a private card image, not as a typed plaintext field');
       }
 
       // Leak audit across client GET, compliance GET, and admin audit logs
