@@ -329,6 +329,8 @@ adminRouter.post('/client-registrations/:id/status', requireRoles('super_admin',
       req.ip
     );
 
+    let accountActivationEmailSent: boolean | undefined;
+    let accountActivationEmailError: string | undefined;
     let kycVerification: {
       verificationId: string;
       verificationStatus: string;
@@ -336,6 +338,40 @@ adminRouter.post('/client-registrations/:id/status', requireRoles('super_admin',
     } | undefined;
 
     if (status === 'APPROVED') {
+      // Send the account activation link only after the registration is approved.
+      // The link is bound to registration ID, reference number and email.
+      if (!existingReg.accountActivatedAt && existingReg.invitationStatus !== 'accepted') {
+        try {
+          const origin = resolveAppOrigin(req);
+          const activationToken = createClientActivationToken({
+            registrationId: existingReg.id,
+            referenceNumber: existingReg.referenceNumber,
+            email: existingReg.email
+          });
+          const invitationUrl = `${origin}/client-portal?mode=activate&ref=${encodeURIComponent(
+            existingReg.referenceNumber
+          )}&email=${encodeURIComponent(existingReg.email)}&token=${encodeURIComponent(activationToken)}`;
+          const mailResult = await sendClientAccountInvitation({
+            email: existingReg.email,
+            fullName: existingReg.fullName,
+            invitationUrl,
+            referenceNumber: existingReg.referenceNumber
+          });
+          accountActivationEmailSent = mailResult.success;
+          accountActivationEmailError = mailResult.error;
+          await updateClientRegistrationInvitation(
+            existingReg.id,
+            mailResult.success ? 'sent' : 'failed',
+            mailResult.error
+          );
+        } catch (activationErr: any) {
+          accountActivationEmailSent = false;
+          accountActivationEmailError = activationErr.message;
+          await updateClientRegistrationInvitation(existingReg.id, 'failed', activationErr.message)
+            .catch(err => console.warn('[R3 Client Approval] Invitation status update warning:', err.message));
+          console.warn('[R3 Client Approval] Activation invitation failed:', activationErr.message);
+        }
+      }
       const kycResult = await triggerPostApprovalKycWorkflow({
         registration: { ...existingReg, status: 'APPROVED' },
         actor: { id: req.user!.id, email: req.user!.email, role: req.user!.role },
@@ -353,8 +389,10 @@ adminRouter.post('/client-registrations/:id/status', requireRoles('super_admin',
       success: true,
       message:
         status === 'APPROVED'
-          ? `Registration status updated to APPROVED. Identity verification invitation ${kycVerification?.invitationSent ? 'dispatched' : 'queued'}.`
+          ? `Registration approved. Account activation email ${accountActivationEmailSent ? 'sent' : 'could not be sent'}; KYC invitation ${kycVerification?.invitationSent ? 'sent' : 'not confirmed'}.`
           : `Registration status updated to ${status}.`,
+      accountActivationEmailSent,
+      accountActivationEmailError,
       kycVerification
     });
   } catch (err: any) {
