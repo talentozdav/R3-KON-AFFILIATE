@@ -116,11 +116,13 @@ authRouter.post('/login', async (req: AuthenticatedRequest, res: Response) => {
         const clientProfile = clientResult.data;
         const affiliateRow = affiliateResult.data;
         const roles = new Set<string>((membershipsResult.data || []).map((m: any) => m.role));
-        if (profile?.role) roles.add(profile.role);
-        if (clientProfile) roles.add('client');
-        if (affiliateRow?.status === 'active') roles.add('affiliate');
-
         const staffRoles = ['super_admin', 'affiliate_manager', 'finance_manager', 'compliance_officer'];
+        if (profile?.role && staffRoles.includes(profile.role) && profile.status === 'active') roles.add(profile.role);
+        if (clientProfile?.status === 'active') roles.add('client');
+        if (affiliateRow?.status === 'active') roles.add('affiliate');
+        if (clientProfile?.status !== 'active') roles.delete('client');
+        if (affiliateRow?.status !== 'active') roles.delete('affiliate');
+
         let role: string | null = profile && staffRoles.includes(profile.role) ? profile.role : null;
 
         if (!role) {
