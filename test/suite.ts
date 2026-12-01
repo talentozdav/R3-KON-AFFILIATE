@@ -865,8 +865,8 @@ async function runSuite() {
         if (capturedRedirectTo) {
           throw new Error('Client registration must not generate an activation link before R3 approval');
         }
-        if (res.body.registrationSaved !== true || res.body.emailSent !== false || res.body.emailStatus !== 'queued') {
-          throw new Error(`Expected honest emailSent=false & emailStatus=queued, got: ${JSON.stringify(res.body)}`);
+        if (res.body.registrationSaved !== true || res.body.emailSent !== false || res.body.emailStatus !== 'failed') {
+          throw new Error(`Expected honest emailSent=false & emailStatus=failed when provider is unavailable, got: ${JSON.stringify(res.body)}`);
         }
       } finally {
         setSupabaseAdminForTesting(null);
@@ -1164,6 +1164,7 @@ async function runSuite() {
         auth: {
           admin: {
             listUsers: async () => ({ data: { users: [] }, error: null }),
+            getUserById: async () => ({ data: { user: { app_metadata: {} } }, error: null }),
             createUser: async ({ email }: any) => ({
               data: { user: { id: 'auth-aff-uid-1', email } },
               error: null
@@ -1347,6 +1348,7 @@ async function runSuite() {
                 }
                 return { data: null, error: null };
               },
+              eq: async () => ({ data: table === 'account_role_memberships' ? [{ role: 'affiliate', status: 'active' }] : [], error: null }),
               order: async () => ({ data: table === 'referral_leads' ? storedLeads : [], error: null })
             }),
             order: (col: string) => {
