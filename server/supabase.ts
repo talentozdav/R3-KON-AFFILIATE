@@ -370,9 +370,12 @@ export async function verifySupabaseToken(token: string): Promise<AuthenticatedU
         const affiliate = affiliateResult.data;
         const roles = new Set<string>((membershipResult.data || []).map((m: any) => m.role));
 
-        if (profile?.role) roles.add(profile.role);
-        if (clientProfile) roles.add('client');
+        const staffRoles = ['super_admin', 'affiliate_manager', 'finance_manager', 'compliance_officer'];
+        if (profile?.role && staffRoles.includes(profile.role) && profile.status === 'active') roles.add(profile.role);
+        if (clientProfile?.status === 'active') roles.add('client');
         if (affiliate?.status === 'active') roles.add('affiliate');
+        if (clientProfile?.status !== 'active') roles.delete('client');
+        if (affiliate?.status !== 'active') roles.delete('affiliate');
 
         const allowedRoles = ['super_admin', 'affiliate_manager', 'finance_manager', 'compliance_officer', 'affiliate', 'client'];
         const availableRoles = Array.from(roles).filter(role => allowedRoles.includes(role)) as AuthenticatedUser['roles'];
