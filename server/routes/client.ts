@@ -19,7 +19,8 @@ import {
 } from '../supabase.js';
 import {
   sendClientAccountInvitation,
-  sendClientActivationConfirmation
+  sendClientActivationConfirmation,
+  sendClientRegistrationConfirmation
 } from '../services/mailer.js';
 import { AuthenticatedRequest, requireAuth, requireRoles } from '../middleware/auth.js';
 import { validateInternationalPhone, isValidEmail } from '../utils/validation.js';
@@ -166,69 +167,22 @@ clientRouter.post('/register', async (req: Request, res: Response) => {
       }
     }
 
-    // 4. Generate cryptographically signed activation token & production-domain URL
-    //    Email delivery failures below must NEVER roll back or erase the saved database records.
-    const origin = resolveAppOrigin(req);
-    const signedInvitationToken = createClientActivationToken({
-      registrationId: registration.id,
-      referenceNumber: registration.referenceNumber,
-      email: normalizedEmail
-    });
-    const activationRedirectUrl = `${origin}/client-portal?mode=activate&ref=${encodeURIComponent(
-      registration.referenceNumber
-    )}&email=${encodeURIComponent(normalizedEmail)}&token=${encodeURIComponent(signedInvitationToken)}`;
-    let invitationUrl = activationRedirectUrl;
-
-    if (supabaseAdmin) {
-      try {
-        const { data: linkData, error: linkErr } = await supabaseAdmin.auth.admin.generateLink({
-          type: 'invite',
-          email: normalizedEmail,
-          options: {
-            redirectTo: activationRedirectUrl,
-            data: {
-              full_name: fullName.trim(),
-              role: 'client',
-              registration_id: registration.id
-            }
-          }
-        });
-
-        if (!linkErr && linkData?.properties?.action_link) {
-          invitationUrl = linkData.properties.action_link;
-        } else if (linkErr) {
-          console.warn('[R3 Client Register] Supabase generateLink notice:', linkErr.message);
-        }
-      } catch (err: any) {
-        console.warn('[R3 Client Register] Auth invitation notice:', err.message);
-      }
-    }
-
-    // 5. Send Transactional Invitation Email safely
+    // 4. Send a registration receipt only. Account activation is intentionally
+    // deferred until an authorised R3 reviewer approves this registration.
     let emailSent = false;
     let emailError: string | undefined;
     try {
-      const emailResult = await sendClientAccountInvitation({
+      const emailResult = await sendClientRegistrationConfirmation({
         email: normalizedEmail,
         fullName: fullName.trim(),
-        invitationUrl,
         referenceNumber: registration.referenceNumber
       });
       emailSent = emailResult.success;
       emailError = emailResult.error;
     } catch (mailErr: any) {
       emailError = mailErr.message;
-      console.warn('[R3 Client Register] Email dispatch warning:', mailErr.message);
+      console.warn('[R3 Client Register] Confirmation email warning:', mailErr.message);
     }
-
-    // Update registration invitation status in database (non-fatal after registration insert)
-    await updateClientRegistrationInvitation(
-      registration.id,
-      emailSent ? 'sent' : 'failed',
-      emailError
-    ).catch(updErr => {
-      console.warn('[R3 Client Register] Invitation status update notice:', updErr.message);
-    });
 
     res.status(201).json({
       success: true,
@@ -246,8 +200,8 @@ clientRouter.post('/register', async (req: Request, res: Response) => {
       emailSent,
       emailStatus: emailSent ? 'sent' : 'failed',
       message: emailSent
-        ? 'Client registration recorded. Your account creation invitation has been dispatched to your email.'
-        : 'Client registration is saved, but the invitation email could not be dispatched. Please contact R3 support to request a new invitation.'
+        ? 'Your client registration has been received. R3 will review it and email your account activation link immediately after approval.'
+        : 'Your client registration has been saved. The confirmation email could not be sent; R3 will still review your application and you can request a status update using your reference number.'
     });
   } catch (err: any) {
     console.error('[R3 Client Register Error]:', err);
@@ -284,6 +238,13 @@ clientRouter.post('/activate', async (req: Request, res: Response) => {
       return res.status(404).json({
         error: 'Registration Not Found',
         message: 'No active client registration was found for this email address.'
+      });
+    }
+
+    if (registration.status !== 'APPROVED') {
+      return res.status(403).json({
+        error: 'Registration Not Approved',
+        message: 'Your client registration must be approved by R3 before you can activate your account. Your activation link will be sent after approval.'
       });
     }
 
@@ -371,64 +332,71 @@ clientRouter.post('/activate', async (req: Request, res: Response) => {
       let userId = existing?.id;
 
       if (existing) {
-        const { data: staffProfile } = await supabaseAdmin
+        const { data: existingProfile } = await supabaseAdmin
           .from('profiles')
           .select('role')
           .eq('id', existing.id)
           .maybeSingle();
 
-        if (staffProfile) {
+        const protectedRoles = ['super_admin', 'affiliate_manager', 'finance_manager', 'compliance_officer'];
+        if (existingProfile && protectedRoles.includes(existingProfile.role)) {
           return res.status(403).json({
             error: 'Account Conflict',
-            message: 'This email address belongs to an existing staff or affiliate account and cannot be activated via client onboarding.'
+            message: 'This email address belongs to an R3 staff account and cannot be activated through client onboarding.'
           });
         }
 
         const { data: existingClientProfile } = await supabaseAdmin
           .from('client_profiles')
-          .select('id, status')
+          .select('id,status')
           .eq('id', existing.id)
           .maybeSingle();
 
-        if (existingClientProfile) {
-          return res.status(409).json({
-            error: 'Account Already Activated',
-            message: 'An active client profile already exists for this email address. Please sign in or use password recovery.'
-          });
-        }
-
-        // Prevent overwriting an already-confirmed/active auth account unless verified directly via Supabase session JWT for this invite
-        const alreadyActiveUser =
-          Boolean(existing.last_sign_in_at) ||
-          (Boolean(existing.email_confirmed_at) &&
-            existing.user_metadata?.registration_id !== registration.id &&
-            !verifiedViaSupabaseInviteJwt);
-
-        if (alreadyActiveUser) {
-          return res.status(409).json({
-            error: 'Account Conflict',
-            message: 'An authenticated account already exists for this email address and cannot have its password reset through public onboarding.'
-          });
-        }
-
-        if (verifiedAuthUserId && verifiedAuthUserId !== existing.id) {
-          return res.status(403).json({
-            error: 'Identity Mismatch',
-            message: 'Authenticated invitation identity does not match existing record.'
-          });
-        }
-
-        const { error: updErr } = await supabaseAdmin.auth.admin.updateUserById(existing.id, {
-          password,
-          email_confirm: true,
-          user_metadata: {
-            role: 'client',
-            full_name: registration.fullName,
-            registration_id: registration.id
+        const isExistingMember = Boolean(existingClientProfile) || existingProfile?.role === 'affiliate';
+        if (isExistingMember) {
+          // A verified affiliate or existing client may add the client membership to
+          // the same Auth identity. Their existing password is never overwritten.
+          const existingLogin = await signInWithSupabasePassword(normalizedEmail, password);
+          if (existingLogin?.error || !existingLogin?.data?.user) {
+            return res.status(401).json({
+              error: 'Existing Account Authentication Required',
+              message: 'This email already has an R3 portal account. Enter your existing password to add client membership to that same account.'
+            });
           }
+        } else {
+          const alreadyActiveUser =
+            Boolean(existing.last_sign_in_at) ||
+            (Boolean(existing.email_confirmed_at) &&
+              existing.user_metadata?.registration_id !== registration.id &&
+              !verifiedViaSupabaseInviteJwt);
+
+          if (alreadyActiveUser) {
+            return res.status(409).json({
+              error: 'Account Conflict',
+              message: 'An authenticated account already exists for this email address. Use its existing password or contact R3 support.'
+            });
+          }
+
+          const { error: updErr } = await supabaseAdmin.auth.admin.updateUserById(existing.id, {
+            password,
+            email_confirm: true,
+            user_metadata: {
+              role: 'client',
+              full_name: registration.fullName,
+              registration_id: registration.id
+            }
+          });
+          if (updErr) {
+            throw new Error(`Failed to activate client credentials: ${updErr.message}`);
+          }
+        }
+
+        const { data: authIdentity } = await supabaseAdmin.auth.admin.getUserById(existing.id);
+        const { error: personaErr } = await supabaseAdmin.auth.admin.updateUserById(existing.id, {
+          app_metadata: { ...(authIdentity?.user?.app_metadata || {}), r3_active_role: 'client' }
         });
-        if (updErr) {
-          throw new Error(`Failed to activate client credentials: ${updErr.message}`);
+        if (personaErr) {
+          throw new Error(`Failed to select client portal membership: ${personaErr.message}`);
         }
       } else {
         const { data: authData, error: authErr } = await supabaseAdmin.auth.admin.createUser({

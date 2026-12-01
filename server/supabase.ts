@@ -109,6 +109,61 @@ export function verifyClientActivationToken(
   }
 }
 
+export function createAffiliateActivationToken(params: {
+  applicationId: string;
+  referenceNumber: string;
+  email: string;
+  ttlSeconds?: number;
+}): string {
+  const nowSec = Math.floor(Date.now() / 1000);
+  const payload = {
+    v: 1,
+    sub: params.applicationId,
+    ref: params.referenceNumber.trim().toUpperCase(),
+    email: params.email.trim().toLowerCase(),
+    iat: nowSec,
+    exp: nowSec + (params.ttlSeconds ?? 7 * 24 * 60 * 60)
+  };
+  const encodedPayload = Buffer.from(JSON.stringify(payload), 'utf8').toString('base64url');
+  const signature = crypto.createHmac('sha256', getClientActivationHmacKey())
+    .update(encodedPayload)
+    .digest('base64url');
+  return `${encodedPayload}.${signature}`;
+}
+
+export function verifyAffiliateActivationToken(
+  token: string,
+  expected: { applicationId: string; referenceNumber: string; email: string }
+): { valid: boolean; reason?: string } {
+  if (!token || typeof token !== 'string') return { valid: false, reason: 'Activation token is required.' };
+  const [encodedPayload, providedSignature, extra] = token.split('.');
+  if (!encodedPayload || !providedSignature || extra) return { valid: false, reason: 'Activation token format is invalid.' };
+
+  try {
+    const expectedSignature = crypto.createHmac('sha256', getClientActivationHmacKey())
+      .update(encodedPayload)
+      .digest('base64url');
+    const provided = Buffer.from(providedSignature, 'utf8');
+    const expectedBuffer = Buffer.from(expectedSignature, 'utf8');
+    if (provided.length !== expectedBuffer.length || !crypto.timingSafeEqual(provided, expectedBuffer)) {
+      return { valid: false, reason: 'Activation token signature is invalid.' };
+    }
+
+    const payload = JSON.parse(Buffer.from(encodedPayload, 'base64url').toString('utf8'));
+    if (payload?.v !== 1 || typeof payload.exp !== 'number' || payload.exp < Math.floor(Date.now() / 1000)) {
+      return { valid: false, reason: 'Activation token has expired or is invalid.' };
+    }
+    if (payload.sub !== expected.applicationId ||
+        String(payload.ref || '').toUpperCase() !== expected.referenceNumber.trim().toUpperCase() ||
+        String(payload.email || '').toLowerCase() !== expected.email.trim().toLowerCase()) {
+      return { valid: false, reason: 'Activation token does not match this application.' };
+    }
+    return { valid: true };
+  } catch {
+    return { valid: false, reason: 'Unable to verify activation token.' };
+  }
+}
+
 export interface SupabaseConfigStatus {
   supabaseUrl: string;
   projectRef: string | null;
@@ -283,6 +338,7 @@ export interface AuthenticatedUser {
   affiliateId?: string;
   clientId?: string;
   membershipTier?: string;
+  roles?: Array<'super_admin' | 'affiliate_manager' | 'finance_manager' | 'compliance_officer' | 'affiliate' | 'client'>;
 }
 
 /**
@@ -292,94 +348,69 @@ export interface AuthenticatedUser {
 export async function verifySupabaseToken(token: string): Promise<AuthenticatedUser | null> {
   if (!token) return null;
 
-  // 1. If Supabase is configured, verify cryptographically via Supabase Auth
   if (supabaseAdmin) {
     try {
       const { data, error } = await supabaseAdmin.auth.getUser(token);
       const user = data?.user;
       if (!error && user && user.email) {
-        // Check if user is a client account via metadata or client_profiles
-        if (user.user_metadata?.role === 'client') {
-          const { data: clientProfile } = await supabaseAdmin
-            .from('client_profiles')
-            .select('*')
-            .eq('id', user.id)
-            .maybeSingle();
+        const [profileResult, clientResult, affiliateResult, membershipResult] = await Promise.all([
+          supabaseAdmin.from('profiles').select('*').eq('id', user.id).maybeSingle(),
+          supabaseAdmin.from('client_profiles').select('*').eq('id', user.id).maybeSingle(),
+          supabaseAdmin.from('affiliates').select('id,status').eq('user_id', user.id).maybeSingle(),
+          supabaseAdmin.from('account_role_memberships').select('role,status').eq('user_id', user.id).eq('status', 'active')
+        ]);
 
-          return {
-            id: user.id,
-            email: user.email,
-            fullName: clientProfile?.full_name || user.user_metadata?.full_name || user.email,
-            role: 'client',
-            status: clientProfile?.status || 'active',
-            clientId: clientProfile?.id || user.id,
-            membershipTier: clientProfile?.membership_tier || 'Executive Contingency Retainer'
-          };
-        }
+        if (profileResult.error) throw new Error(profileResult.error.message);
+        if (clientResult.error) throw new Error(clientResult.error.message);
+        if (affiliateResult.error) throw new Error(affiliateResult.error.message);
+        if (membershipResult.error) throw new Error(membershipResult.error.message);
 
-        // First check staff / affiliate profile
-        const { data: profile } = await supabaseAdmin
-          .from('profiles')
-          .select('*')
-          .eq('id', user.id)
-          .maybeSingle();
+        const profile = profileResult.data;
+        const clientProfile = clientResult.data;
+        const affiliate = affiliateResult.data;
+        const roles = new Set<string>((membershipResult.data || []).map((m: any) => m.role));
 
-        if (profile) {
-          let affiliateId: string | undefined;
-          if (profile.role === 'affiliate') {
-            const { data: aff } = await supabaseAdmin
-              .from('affiliates')
-              .select('id')
-              .eq('user_id', user.id)
-              .maybeSingle();
-            affiliateId = aff?.id;
-          }
+        const staffRoles = ['super_admin', 'affiliate_manager', 'finance_manager', 'compliance_officer'];
+        if (profile?.role && staffRoles.includes(profile.role) && profile.status === 'active') roles.add(profile.role);
+        if (clientProfile?.status === 'active') roles.add('client');
+        if (affiliate?.status === 'active') roles.add('affiliate');
+        if (clientProfile?.status !== 'active') roles.delete('client');
+        if (affiliate?.status !== 'active') roles.delete('affiliate');
 
-          return {
-            id: user.id,
-            email: user.email,
-            fullName: profile.full_name || user.user_metadata?.full_name || user.email,
-            role: profile.role,
-            status: profile.status,
-            affiliateId
-          };
-        }
+        const allowedRoles = ['super_admin', 'affiliate_manager', 'finance_manager', 'compliance_officer', 'affiliate', 'client'];
+        const availableRoles = Array.from(roles).filter(role => allowedRoles.includes(role)) as NonNullable<AuthenticatedUser['roles']>;
+        if (!availableRoles.length) return null;
 
-        // Check client profile
-        const { data: clientProfile } = await supabaseAdmin
-          .from('client_profiles')
-          .select('*')
-          .eq('id', user.id)
-          .maybeSingle();
+        const requestedActiveRole = user.app_metadata?.r3_active_role;
+        const activeRole = availableRoles.includes(requestedActiveRole)
+          ? requestedActiveRole
+          : profile?.role && availableRoles.includes(profile.role as any)
+            ? profile.role
+            : availableRoles[0];
 
-        if (clientProfile) {
-          return {
-            id: user.id,
-            email: user.email,
-            fullName: clientProfile.full_name,
-            role: 'client',
-            status: clientProfile.status,
-            clientId: clientProfile.id,
-            membershipTier: clientProfile.membership_tier
-          };
-        }
+        const status = activeRole === 'client'
+          ? clientProfile?.status || 'active'
+          : profile?.role === activeRole
+            ? profile.status
+            : affiliate?.status || profile?.status || 'active';
 
-        // Fallback: user exists in auth.users with user_metadata
-        const roleFromMeta = (user.user_metadata?.role as any) || 'client';
         return {
           id: user.id,
           email: user.email,
-          fullName: user.user_metadata?.full_name || user.email,
-          role: roleFromMeta,
-          status: 'active'
+          fullName: clientProfile?.full_name || profile?.full_name || user.user_metadata?.full_name || user.email,
+          role: activeRole,
+          roles: availableRoles,
+          status,
+          affiliateId: affiliate?.id || undefined,
+          clientId: clientProfile?.id || undefined,
+          membershipTier: clientProfile?.membership_tier || undefined
         };
       }
-    } catch {
-      // Non-JWT token, handled below in non-production
+    } catch (err: any) {
+      console.warn('[R3 Auth] Supabase token/profile verification failed:', err.message);
     }
   }
 
-  // 2. In non-production only, allow local test credentials
   if (!isProduction) {
     const user = memoryDb.users.find(u => u.email.toLowerCase() === token.toLowerCase());
     if (user && user.status === 'active') {
@@ -388,6 +419,7 @@ export async function verifySupabaseToken(token: string): Promise<AuthenticatedU
         email: user.email,
         fullName: user.fullName,
         role: user.role as any,
+        roles: [user.role as any],
         status: user.status,
         affiliateId: user.affiliateId
       };
@@ -400,6 +432,7 @@ export async function verifySupabaseToken(token: string): Promise<AuthenticatedU
         email: client.email,
         fullName: client.fullName,
         role: 'client',
+        roles: ['client'],
         status: 'active',
         clientId: client.userId || client.id,
         membershipTier: client.serviceCategory
@@ -413,6 +446,7 @@ export async function verifySupabaseToken(token: string): Promise<AuthenticatedU
         email: aff.email,
         fullName: aff.fullName,
         role: 'affiliate',
+        roles: ['affiliate'],
         status: aff.status,
         affiliateId: aff.id
       };

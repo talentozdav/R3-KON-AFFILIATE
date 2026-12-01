@@ -43,7 +43,8 @@ import {
   isProduction,
   supabaseAdmin,
   resolveAppOrigin,
-  createClientActivationToken
+  createClientActivationToken,
+  createAffiliateActivationToken
 } from '../supabase.js';
 import { sendClientAccountInvitation, sendAffiliateApprovalActivation, sendAffiliateApplicationStatusUpdate, sendConversionRecordedNotice, sendPayoutConfirmation } from '../services/mailer.js';
 import { triggerPostApprovalKycWorkflow } from '../services/kyc.js';
@@ -329,6 +330,8 @@ adminRouter.post('/client-registrations/:id/status', requireRoles('super_admin',
       req.ip
     );
 
+    let accountActivationEmailSent: boolean | undefined;
+    let accountActivationEmailError: string | undefined;
     let kycVerification: {
       verificationId: string;
       verificationStatus: string;
@@ -336,12 +339,16 @@ adminRouter.post('/client-registrations/:id/status', requireRoles('super_admin',
     } | undefined;
 
     if (status === 'APPROVED') {
+      // One combined post-approval email handles activation and the KYC invitation.
+      // This prevents duplicate activation emails and gives the client one signed entry point.
       const kycResult = await triggerPostApprovalKycWorkflow({
         registration: { ...existingReg, status: 'APPROVED' },
         actor: { id: req.user!.id, email: req.user!.email, role: req.user!.role },
         reqHeaders: req.headers,
         ipAddress: req.ip
       });
+      accountActivationEmailSent = kycResult.emailSent;
+      accountActivationEmailError = kycResult.emailError;
       kycVerification = {
         verificationId: kycResult.verificationId,
         verificationStatus: kycResult.verificationStatus,
@@ -353,8 +360,10 @@ adminRouter.post('/client-registrations/:id/status', requireRoles('super_admin',
       success: true,
       message:
         status === 'APPROVED'
-          ? `Registration status updated to APPROVED. Identity verification invitation ${kycVerification?.invitationSent ? 'dispatched' : 'queued'}.`
+          ? `Registration approved. Account activation email ${accountActivationEmailSent ? 'sent' : 'could not be sent'}; KYC invitation ${kycVerification?.invitationSent ? 'sent' : 'not confirmed'}.`
           : `Registration status updated to ${status}.`,
+      accountActivationEmailSent,
+      accountActivationEmailError,
       kycVerification
     });
   } catch (err: any) {
@@ -372,6 +381,12 @@ adminRouter.post('/client-registrations/:id/resend-invite', requireRoles('super_
     if (!reg) {
       return res.status(404).json({ error: 'Registration record not found.' });
     }
+    if (reg.status !== 'APPROVED') {
+      return res.status(403).json({ error: 'Client registration must be approved before an activation invitation can be sent.' });
+    }
+    if (reg.accountActivatedAt || reg.invitationStatus === 'accepted') {
+      return res.status(409).json({ error: 'This client account is already activated.' });
+    }
 
     const origin = resolveAppOrigin(req);
     const signedToken = createClientActivationToken({
@@ -381,7 +396,7 @@ adminRouter.post('/client-registrations/:id/resend-invite', requireRoles('super_
     });
     const invitationUrl = `${origin}/client-portal?mode=activate&ref=${encodeURIComponent(
       reg.referenceNumber
-    )}&email=${encodeURIComponent(reg.email)}&token=${encodeURIComponent(signedToken)}`;
+    )}&email=${encodeURIComponent(reg.email)}&token=${encodeURIComponent(signedToken)}&next=verification`;
 
     const emailResult = await sendClientAccountInvitation({
       email: reg.email,
@@ -529,12 +544,23 @@ adminRouter.post('/applications/:id/review', requireRoles('super_admin', 'affili
     let notificationEmailSent: boolean | undefined;
     if (status !== 'SUBMITTED') {
       try {
+        const affiliateActivationToken = status === 'APPROVED'
+          ? createAffiliateActivationToken({
+              applicationId: updated.id,
+              referenceNumber: updated.referenceNumber,
+              email: updated.email
+            })
+          : undefined;
+        const activationUrl = status === 'APPROVED'
+          ? `${resolveAppOrigin(req)}/?mode=activate&ref=${encodeURIComponent(updated.referenceNumber)}&email=${encodeURIComponent(updated.email)}&token=${encodeURIComponent(affiliateActivationToken!)}`
+          : undefined;
         const emailResult = await sendAffiliateApplicationStatusUpdate({
           email: updated.email,
           fullName: updated.fullName,
           referenceNumber: updated.referenceNumber,
           status,
-          statusNotes
+          statusNotes,
+          activationUrl
         });
         notificationEmailSent = emailResult.success;
         if (!emailResult.success) {
@@ -607,10 +633,11 @@ adminRouter.post('/applications/:id/activate', requireRoles('super_admin', 'affi
       }
       const existingAuth = listData?.users?.find(u => u.email?.toLowerCase() === app.email.toLowerCase());
       if (existingAuth) {
-        const [{ data: existingProfile }, { data: existingClientProfile }] = await Promise.all([
-          supabaseAdmin.from('profiles').select('role').eq('id', existingAuth.id).maybeSingle(),
-          supabaseAdmin.from('client_profiles').select('id').eq('id', existingAuth.id).maybeSingle()
-        ]);
+        const { data: existingProfile } = await supabaseAdmin
+          .from('profiles')
+          .select('role')
+          .eq('id', existingAuth.id)
+          .maybeSingle();
 
         const protectedRoles = ['super_admin', 'affiliate_manager', 'finance_manager', 'compliance_officer'];
         if (existingProfile && protectedRoles.includes(existingProfile.role)) {
@@ -619,13 +646,8 @@ adminRouter.post('/applications/:id/activate', requireRoles('super_admin', 'affi
             message: 'Cannot assign affiliate role to a privileged administrative account.'
           });
         }
-        if (existingClientProfile) {
-          return res.status(409).json({
-            error: 'Account Conflict',
-            message: 'This email belongs to an active Client Portal profile.'
-          });
-        }
-
+        // Existing client_profiles are intentionally preserved. The same Supabase Auth
+        // identity may hold both client and affiliate memberships.
         userId = existingAuth.id;
         const { error: updAuthErr } = await supabaseAdmin.auth.admin.updateUserById(userId, {
           user_metadata: { role: 'affiliate', full_name: app.fullName }

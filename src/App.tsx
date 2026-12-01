@@ -31,6 +31,8 @@ function AppContent() {
   const [isInquiryOpen, setIsInquiryOpen] = useState(false);
   const [legalModalType, setLegalModalType] = useState<'terms' | 'privacy' | null>(null);
   const [isPortalOpen, setIsPortalOpen] = useState(false);
+  const [portalChoiceOpen, setPortalChoiceOpen] = useState(false);
+  const [activePortalRole, setActivePortalRole] = useState<'client' | 'affiliate' | null>(null);
 
   // Referral tracking state
   const [referredByCode, setReferredByCode] = useState<string | null>(null);
@@ -76,6 +78,18 @@ function AppContent() {
   }, [isAuthenticated]);
 
   const handleOpenPortal = () => {
+    const roles = user?.roles || (user?.role ? [user.role] : []);
+    if (roles.includes('client') && roles.includes('affiliate')) {
+      setPortalChoiceOpen(true);
+      return;
+    }
+    setActivePortalRole(user?.role === 'affiliate' ? 'affiliate' : 'client');
+    setIsPortalOpen(true);
+  };
+
+  const openSelectedPortal = (role: 'client' | 'affiliate') => {
+    setActivePortalRole(role);
+    setPortalChoiceOpen(false);
     setIsPortalOpen(true);
   };
 
@@ -144,7 +158,7 @@ function AppContent() {
       <LoginModal
         isOpen={isLoginOpen}
         onClose={() => setIsLoginOpen(false)}
-        onSuccess={() => setIsPortalOpen(true)}
+        onSuccess={handleOpenPortal}
       />
 
       <StatusLookupModal
@@ -164,11 +178,26 @@ function AppContent() {
         referralCode={referredByCode}
       />
 
+      {/* Select a workspace when one account has both client and affiliate memberships. */}
+      {portalChoiceOpen && isAuthenticated && user && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-stone-950/75 p-4">
+          <div className="w-full max-w-md border border-[#E2DDD3] bg-[#FAF9F6] p-7 shadow-2xl">
+            <h3 className="font-serif text-2xl text-[#0A192F]">Choose Your R3 Portal</h3>
+            <p className="mt-2 mb-6 text-xs text-stone-600">This account has both client membership and affiliate partnership access. Select the workspace you want to open.</p>
+            <div className="grid gap-3">
+              <button onClick={() => openSelectedPortal('client')} className="border border-[#0A192F] bg-[#0A192F] px-4 py-3 text-left text-xs uppercase tracking-widest text-white hover:bg-[#112240]">Client Membership Portal</button>
+              <button onClick={() => openSelectedPortal('affiliate')} className="border border-stone-300 bg-white px-4 py-3 text-left text-xs uppercase tracking-widest text-[#0A192F] hover:border-[#0A192F]">Affiliate Partner Portal</button>
+            </div>
+            <button onClick={() => setPortalChoiceOpen(false)} className="mt-5 text-xs text-stone-500 hover:text-[#0A192F]">Cancel</button>
+          </div>
+        </div>
+      )}
+
       {/* Private Portals */}
       {isPortalOpen && isAuthenticated && user && (
-        user.role === 'affiliate' ? (
+        (activePortalRole || user.role) === 'affiliate' ? (
           <AffiliatePortal onClose={() => setIsPortalOpen(false)} />
-        ) : user.role === 'client' ? (
+        ) : (activePortalRole || user.role) === 'client' ? (
           <ClientPortal onClose={() => setIsPortalOpen(false)} />
         ) : (
           <AdminPortal onClose={() => setIsPortalOpen(false)} />

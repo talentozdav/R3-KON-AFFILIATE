@@ -11,6 +11,7 @@ export interface User {
   email: string;
   fullName: string;
   role: UserRole;
+  roles?: UserRole[];
   status: 'active' | 'suspended' | 'pending_activation';
   affiliate?: Affiliate | null;
   clientId?: string;
@@ -269,6 +270,10 @@ export type KycDocumentType =
   | 'gov_id_back'
   | 'passport'
   | 'national_id'
+  | 'drivers_license_front'
+  | 'drivers_license_back'
+  | 'proof_of_address'
+  | 'ssn_document'
   | 'selfie'
   | 'liveness_capture'
   | 'supplemental';

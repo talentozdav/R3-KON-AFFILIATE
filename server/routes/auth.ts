@@ -11,7 +11,8 @@ import {
   generateUniqueReferralCode,
   mapAffiliateRow,
   recordAuditLog,
-  resolveAppOrigin
+  resolveAppOrigin,
+  verifyAffiliateActivationToken
 } from '../supabase.js';
 import { db as memoryDb, hashPassword, verifyPassword } from '../db.js';
 import { AuthenticatedRequest } from '../middleware/auth.js';
@@ -46,7 +47,7 @@ authRouter.get('/me', async (req: AuthenticatedRequest, res: Response) => {
   }
 
   let affiliateData = null;
-  if (req.user.role === 'affiliate' && req.user.affiliateId) {
+  if ((req.user.role === 'affiliate' || req.user.roles?.includes('affiliate')) && req.user.affiliateId) {
     affiliateData = await getAffiliateById(req.user.affiliateId);
   }
 
@@ -57,6 +58,7 @@ authRouter.get('/me', async (req: AuthenticatedRequest, res: Response) => {
       email: req.user.email,
       fullName: req.user.fullName,
       role: req.user.role,
+      roles: req.user.roles || [req.user.role],
       status: req.user.status,
       affiliate: affiliateData,
       clientId: req.user.clientId,
@@ -76,7 +78,7 @@ authRouter.post('/login', async (req: AuthenticatedRequest, res: Response) => {
     });
   }
 
-  const { email, password } = req.body;
+  const { email, password, referenceNumber } = req.body;
 
   if (!email || typeof email !== 'string' || !password || typeof password !== 'string') {
     return res.status(400).json({ error: 'Valid email address and password are required.' });
@@ -98,73 +100,120 @@ authRouter.post('/login', async (req: AuthenticatedRequest, res: Response) => {
       const { data, error } = signInResult;
 
       if (!error && data?.user && data?.session?.access_token) {
-        let profile: any = null;
-        let role: string | null = null;
-        let affiliateData = null;
+        const [profileResult, clientResult, affiliateResult, membershipsResult] = await Promise.all([
+          supabaseAdmin.from('profiles').select('*').eq('id', data.user.id).maybeSingle(),
+          supabaseAdmin.from('client_profiles').select('*').eq('id', data.user.id).maybeSingle(),
+          supabaseAdmin.from('affiliates').select('*').eq('user_id', data.user.id).maybeSingle(),
+          supabaseAdmin.from('account_role_memberships').select('role,status').eq('user_id', data.user.id).eq('status', 'active')
+        ]);
 
-        const { data: p, error: pErr } = await supabaseAdmin
-          .from('profiles')
-          .select('*')
-          .eq('id', data.user.id)
-          .maybeSingle();
-
-        if (pErr) {
-          return res.status(500).json({ error: 'Database error verifying account profile', message: pErr.message });
+        if (profileResult.error || clientResult.error || affiliateResult.error || membershipsResult.error) {
+          const message = profileResult.error?.message || clientResult.error?.message || affiliateResult.error?.message || membershipsResult.error?.message;
+          return res.status(500).json({ error: 'Database error verifying account memberships', message });
         }
 
-        if (p) {
-          profile = p;
-          role = p.role;
-          if (role === 'affiliate') {
-            const { data: aff } = await supabaseAdmin.from('affiliates').select('*').eq('user_id', data.user.id).maybeSingle();
-            affiliateData = aff ? mapAffiliateRow(aff) : null;
+        const profile = profileResult.data;
+        const clientProfile = clientResult.data;
+        const affiliateRow = affiliateResult.data;
+        const roles = new Set<string>((membershipsResult.data || []).map((m: any) => m.role));
+        const staffRoles = ['super_admin', 'affiliate_manager', 'finance_manager', 'compliance_officer'];
+        if (profile?.role && staffRoles.includes(profile.role) && profile.status === 'active') roles.add(profile.role);
+        if (clientProfile?.status === 'active') roles.add('client');
+        if (affiliateRow?.status === 'active') roles.add('affiliate');
+        if (clientProfile?.status !== 'active') roles.delete('client');
+        if (affiliateRow?.status !== 'active') roles.delete('affiliate');
+
+        let role: string | null = profile && staffRoles.includes(profile.role) ? profile.role : null;
+
+        if (!role) {
+          if (!referenceNumber || typeof referenceNumber !== 'string' || !referenceNumber.trim()) {
+            return res.status(400).json({
+              error: 'Reference Number Required',
+              message: 'Enter the client or affiliate reference number associated with this email address.'
+            });
           }
-        } else {
-          const { data: cp, error: cpErr } = await supabaseAdmin
-            .from('client_profiles')
-            .select('*')
-            .eq('id', data.user.id)
+
+          const cleanRef = referenceNumber.trim().toUpperCase();
+          const { data: clientRegistration, error: clientRefErr } = await supabaseAdmin
+            .from('client_registrations')
+            .select('id,reference_number')
+            .ilike('email', normalizedEmail)
+            .eq('reference_number', cleanRef)
             .maybeSingle();
-
-          if (cpErr) {
-            return res.status(500).json({ error: 'Database error verifying client profile', message: cpErr.message });
+          if (clientRefErr) {
+            return res.status(500).json({ error: 'Unable to verify client reference', message: clientRefErr.message });
           }
 
-          if (cp) {
-            profile = cp;
+          const { data: affiliateApplication, error: affiliateRefErr } = await supabaseAdmin
+            .from('affiliate_applications')
+            .select('id,reference_number,activated_affiliate_id')
+            .ilike('email', normalizedEmail)
+            .eq('reference_number', cleanRef)
+            .eq('status', 'APPROVED')
+            .maybeSingle();
+          if (affiliateRefErr) {
+            return res.status(500).json({ error: 'Unable to verify affiliate reference', message: affiliateRefErr.message });
+          }
+
+          if (clientRegistration && clientProfile) {
             role = 'client';
+          } else if (affiliateApplication && affiliateRow && affiliateApplication.activated_affiliate_id === affiliateRow.id) {
+            role = 'affiliate';
+          } else {
+            return res.status(401).json({
+              error: 'Reference Number Mismatch',
+              message: 'The reference number does not match an approved client or activated affiliate account for this email.'
+            });
           }
         }
 
-        if (!role || !profile || profile.status !== 'active') {
+        const activeProfile = role === 'client' ? clientProfile : profile;
+        if (!roles.has(role) || !activeProfile || activeProfile.status !== 'active') {
           return res.status(403).json({
             error: 'Account Inactive or Unprovisioned',
-            message: 'No active portal profile is assigned to this account.'
+            message: 'No active portal membership is assigned to this account.'
           });
         }
 
+        // Store the selected portal persona in trusted app_metadata. Membership authorization
+        // is still checked from database records on every request.
+        const { error: personaUpdateError } = await supabaseAdmin.auth.admin.updateUserById(data.user.id, {
+          app_metadata: { ...(data.user.app_metadata || {}), r3_active_role: role }
+        });
+        if (personaUpdateError) {
+          return res.status(500).json({
+            error: 'Unable to select portal membership',
+            message: personaUpdateError.message
+          });
+        }
+        const refreshedSignIn = await signInWithSupabasePassword(normalizedEmail, password);
+        const sessionToken = refreshedSignIn?.data?.session?.access_token || data.session.access_token;
+
+        const affiliateData = affiliateRow ? mapAffiliateRow(affiliateRow) : null;
         await recordAuditLog(
           normalizedEmail,
           role,
           'USER_LOGIN',
           'auth',
           data.user.id,
-          `Authenticated via Supabase Auth. Role: ${role}`,
+          `Authenticated via Supabase Auth. Active role: ${role}; memberships: ${Array.from(roles).join(', ')}`,
           ip
         ).catch(err => console.warn('[R3 Auth] Audit log notice:', err.message));
 
         return res.json({
           success: true,
-          token: data.session.access_token,
+          token: sessionToken,
           user: {
             id: data.user.id,
             email: data.user.email,
-            fullName: profile.full_name || data.user.email,
+            fullName: clientProfile?.full_name || profile?.full_name || data.user.email,
             role,
-            status: profile.status,
+            roles: Array.from(roles),
+            status: activeProfile.status,
             affiliate: affiliateData,
-            clientId: role === 'client' ? data.user.id : undefined,
-            membershipTier: profile.membership_tier
+            affiliateId: affiliateRow?.id,
+            clientId: clientProfile?.id,
+            membershipTier: clientProfile?.membership_tier
           }
         });
       }
@@ -220,7 +269,7 @@ authRouter.post('/login', async (req: AuthenticatedRequest, res: Response) => {
 
 // 3. Partner Account Activation (Approved Applicants activate account & set password)
 authRouter.post('/activate', async (req: AuthenticatedRequest, res: Response) => {
-  const { email, referenceNumber, password } = req.body;
+  const { email, referenceNumber, password, token: activationToken } = req.body;
 
   if (!email || typeof email !== 'string' || !referenceNumber || typeof referenceNumber !== 'string' || !password) {
     return res.status(400).json({ error: 'Email, application reference number, and new password are required.' });
@@ -247,6 +296,18 @@ authRouter.post('/activate', async (req: AuthenticatedRequest, res: Response) =>
       return res.status(400).json({
         error: 'Application not approved',
         message: `Your application is currently in '${application.status}' status. Only approved applications can be activated.`
+      });
+    }
+
+    const tokenCheck = verifyAffiliateActivationToken(String(activationToken || ''), {
+      applicationId: application.id,
+      referenceNumber: application.referenceNumber,
+      email: normalizedEmail
+    });
+    if (!tokenCheck.valid) {
+      return res.status(401).json({
+        error: 'Invalid Activation Link',
+        message: tokenCheck.reason || 'Open the latest activation link sent to your registered email address.'
       });
     }
 
@@ -296,32 +357,36 @@ authRouter.post('/activate', async (req: AuthenticatedRequest, res: Response) =>
 
           const { data: existingClientProfile } = await supabaseAdmin
             .from('client_profiles')
-            .select('id')
+            .select('id,status')
             .eq('id', existing.id)
             .maybeSingle();
 
-          if (existingClientProfile) {
-            return res.status(409).json({
-              error: 'Account Conflict',
-              message: 'This email is registered as a Client Portal account and cannot be overwritten by affiliate activation.'
-            });
-          }
-
-          if (existing.last_sign_in_at || existing.email_confirmed_at) {
-            return res.status(409).json({
-              error: 'Account Conflict',
-              message: 'An authenticated account already exists for this email address. Please sign in or contact governance.'
-            });
-          }
-
           userId = existing.id;
-          const { error: updErr } = await supabaseAdmin.auth.admin.updateUserById(userId, {
-            password,
-            email_confirm: true,
-            user_metadata: { role: 'affiliate', full_name: application.fullName }
-          });
-          if (updErr) {
-            return res.status(500).json({ error: `Failed to update auth credentials: ${updErr.message}` });
+          if (existingClientProfile) {
+            // A current client is allowed to add an affiliate membership. Verify the
+            // password they already use; never replace an existing client's password.
+            const existingLogin = await signInWithSupabasePassword(normalizedEmail, password);
+            if (existingLogin?.error || !existingLogin?.data?.user) {
+              return res.status(401).json({
+                error: 'Existing Client Authentication Required',
+                message: 'This email already has a Client Portal account. Enter your existing Client Portal password to add the affiliate partnership to the same account.'
+              });
+            }
+          } else {
+            if (existing.last_sign_in_at || existing.email_confirmed_at) {
+              return res.status(409).json({
+                error: 'Account Conflict',
+                message: 'An authenticated account already exists for this email address. Please contact R3 support.'
+              });
+            }
+            const { error: updErr } = await supabaseAdmin.auth.admin.updateUserById(userId, {
+              password,
+              email_confirm: true,
+              user_metadata: { role: 'affiliate', full_name: application.fullName }
+            });
+            if (updErr) {
+              return res.status(500).json({ error: `Failed to update auth credentials: ${updErr.message}` });
+            }
           }
         } else {
           return res.status(400).json({ error: `Failed to create auth credentials: ${authErr.message}` });
@@ -373,6 +438,12 @@ authRouter.post('/activate', async (req: AuthenticatedRequest, res: Response) =>
         throw new Error(`Database error linking activated affiliate: ${appUpdErr.message}`);
       }
 
+      // Mark affiliate as the active portal persona while preserving all other app metadata.
+      const { data: currentAuthUser } = await supabaseAdmin.auth.admin.getUserById(userId);
+      await supabaseAdmin.auth.admin.updateUserById(userId, {
+        app_metadata: { ...(currentAuthUser?.user?.app_metadata || {}), r3_active_role: 'affiliate' }
+      });
+
       // 5. Generate real Supabase Auth session token
       const signInResult = await signInWithSupabasePassword(normalizedEmail, password);
       token = signInResult?.data?.session?.access_token || '';
@@ -393,9 +464,18 @@ authRouter.post('/activate', async (req: AuthenticatedRequest, res: Response) =>
         req.ip
       ).catch(err => console.warn('[R3 Affiliate Activation] Audit log notice:', err.message));
 
+      const { data: clientMembership } = await supabaseAdmin
+        .from('client_profiles')
+        .select('id,membership_tier')
+        .eq('id', userId)
+        .maybeSingle();
+      const accountRoles = clientMembership ? ['client', 'affiliate'] : ['affiliate'];
+
       return res.json({
         success: true,
-        message: 'Affiliate partnership account successfully activated. You may now access the Affiliate Dashboard.',
+        message: clientMembership
+          ? 'Affiliate partnership added to your existing R3 account. Your client membership remains active.'
+          : 'Affiliate partnership account successfully activated. You may now access the Affiliate Dashboard.',
         token,
         affiliateNumber: affiliate.affiliateNumber,
         referralCode: affiliate.referralCode,
@@ -404,8 +484,12 @@ authRouter.post('/activate', async (req: AuthenticatedRequest, res: Response) =>
           email: normalizedEmail,
           fullName: application.fullName,
           role: 'affiliate',
+          roles: accountRoles,
           status: 'active',
-          affiliate
+          affiliate,
+          affiliateId: affiliate.id,
+          clientId: clientMembership?.id,
+          membershipTier: clientMembership?.membership_tier
         }
       });
     }

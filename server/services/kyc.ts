@@ -41,6 +41,10 @@ export type KycDocumentType =
   | 'gov_id_back'
   | 'passport'
   | 'national_id'
+  | 'drivers_license_front'
+  | 'drivers_license_back'
+  | 'proof_of_address'
+  | 'ssn_document'
   | 'selfie'
   | 'liveness_capture'
   | 'supplemental';
@@ -242,6 +246,19 @@ export function validateMimeAndMagicBytes(
   }
 
   return { valid: true, mimeType: cleanMime };
+}
+
+function assertKycDocumentAllowed(documentType: KycDocumentType, country: string, mimeType: AllowedKycMimeType): void {
+  if (documentType === 'ssn_document' && !isUnitedStatesJurisdiction(country)) {
+    const err = new Error('SSN document uploads are only accepted for US applicants.') as Error & { status?: number };
+    err.status = 400;
+    throw err;
+  }
+  if (mimeType === 'application/pdf' && documentType !== 'supplemental') {
+    const err = new Error('This document must be uploaded as a photo (JPEG, PNG or WEBP).') as Error & { status?: number };
+    err.status = 400;
+    throw err;
+  }
 }
 
 function getExtensionForMime(mimeType: AllowedKycMimeType): string {
@@ -1079,6 +1096,10 @@ export async function createClientKycUploadUrl(
     'gov_id_back',
     'passport',
     'national_id',
+    'drivers_license_front',
+    'drivers_license_back',
+    'proof_of_address',
+    'ssn_document',
     'selfie',
     'liveness_capture',
     'supplemental'
@@ -1095,6 +1116,7 @@ export async function createClientKycUploadUrl(
     err.status = 400;
     throw err;
   }
+  assertKycDocumentAllowed(params.documentType, verification.country, cleanMime);
 
   const size = Number(params.fileSizeBytes);
   if (!Number.isFinite(size) || size <= 0 || size > KYC_MAX_FILE_BYTES) {
@@ -1154,6 +1176,7 @@ export async function confirmClientKycUploadedDocument(
     err.status = 400;
     throw err;
   }
+  assertKycDocumentAllowed(params.documentType, verification.country, cleanMime);
 
   if (!supabaseAdmin) {
     throw new Error('Supabase Storage confirmation requires live Supabase configuration.');
@@ -1211,6 +1234,10 @@ export async function uploadClientKycDocumentDirect(
     'gov_id_back',
     'passport',
     'national_id',
+    'drivers_license_front',
+    'drivers_license_back',
+    'proof_of_address',
+    'ssn_document',
     'selfie',
     'liveness_capture',
     'supplemental'
@@ -1229,6 +1256,7 @@ export async function uploadClientKycDocumentDirect(
     err.status = 400;
     throw err;
   }
+  assertKycDocumentAllowed(params.documentType, verification.country, fileCheck.mimeType);
 
   const checksum = crypto.createHash('sha256').update(buffer).digest('hex');
   const ext = getExtensionForMime(fileCheck.mimeType);
@@ -1354,20 +1382,31 @@ export async function submitClientKycVerification(
 
   const hasDoc = (types: KycDocumentType[]) => docs.some(d => types.includes(d.documentType));
 
+  if (!hasDoc(['proof_of_address'])) {
+    missingErrors.proofOfAddress = 'A recent proof-of-address photo (JPEG, PNG or WEBP) is required.';
+  }
+
   if (isUS) {
-    if (!verification.ssnProvided || !verification.ssnLast4) {
-      missingErrors.ssn = 'US Social Security Number (tokenized/encrypted for US regulatory compliance) is required.';
+    if (!hasDoc(['ssn_document'])) {
+      missingErrors.ssnDocument = 'A photo of your Social Security card or official SSN evidence is required for US applicants.';
     }
     if (verification.governmentIdType === 'passport') {
       if (!hasDoc(['passport', 'gov_id_front'])) {
         missingErrors.govIdFront = 'Government ID / Passport biodata page image is required.';
       }
+    } else if (verification.governmentIdType === 'drivers_license') {
+      if (!hasDoc(['drivers_license_front', 'gov_id_front', 'national_id'])) {
+        missingErrors.govIdFront = 'Front photo of your driver\'s licence is required.';
+      }
+      if (!hasDoc(['drivers_license_back', 'gov_id_back'])) {
+        missingErrors.govIdBack = 'Back photo of your driver\'s licence is required.';
+      }
     } else {
-      if (!hasDoc(['gov_id_front', 'drivers_license' as any].filter(Boolean) as KycDocumentType[])) {
-        missingErrors.govIdFront = 'Front image of your government-issued ID is required.';
+      if (!hasDoc(['gov_id_front'])) {
+        missingErrors.govIdFront = 'Front photo of your government-issued ID is required.';
       }
       if (!hasDoc(['gov_id_back'])) {
-        missingErrors.govIdBack = 'Back image of your government-issued ID is required.';
+        missingErrors.govIdBack = 'Back photo of your government-issued ID is required.';
       }
     }
   } else {
@@ -1375,12 +1414,19 @@ export async function submitClientKycVerification(
       if (!hasDoc(['passport', 'gov_id_front'])) {
         missingErrors.govIdFront = 'Passport biodata page image is required.';
       }
+    } else if (verification.governmentIdType === 'drivers_license') {
+      if (!hasDoc(['drivers_license_front', 'gov_id_front', 'national_id'])) {
+        missingErrors.govIdFront = 'Front photo of your driver\'s licence is required.';
+      }
+      if (!hasDoc(['drivers_license_back', 'gov_id_back'])) {
+        missingErrors.govIdBack = 'Back photo of your driver\'s licence is required.';
+      }
     } else if (verification.governmentIdType) {
       if (!hasDoc(['gov_id_front', 'national_id'])) {
-        missingErrors.govIdFront = 'Front image of your national ID or driver\'s licence is required.';
+        missingErrors.govIdFront = 'Front photo of your national identity document is required.';
       }
       if (!hasDoc(['gov_id_back'])) {
-        missingErrors.govIdBack = 'Back image of your national ID or driver\'s licence is required.';
+        missingErrors.govIdBack = 'Back photo of your national identity document is required.';
       }
     }
   }

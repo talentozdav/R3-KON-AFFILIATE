@@ -53,10 +53,11 @@ export function requireRoles(...allowedRoles: Array<'super_admin' | 'affiliate_m
       });
     }
 
-    if (!allowedRoles.includes(req.user.role)) {
+    const effectiveRoles = req.user.roles?.length ? req.user.roles : [req.user.role];
+    if (!allowedRoles.some(role => effectiveRoles.includes(role))) {
       return res.status(403).json({
         error: 'Access denied',
-        message: `Role '${req.user.role}' is not authorized. Permitted roles: ${allowedRoles.join(', ')}.`
+        message: `Account roles '${effectiveRoles.join(', ')}' are not authorized. Permitted roles: ${allowedRoles.join(', ')}.`
       });
     }
 

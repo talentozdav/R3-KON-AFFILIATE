@@ -1,0 +1,29 @@
+name: R3 verification
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [feat/client-affiliate-onboarding-kyc]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+      - name: Install locked dependencies
+        run: bun install --frozen-lockfile
+      - name: Type-check
+        run: bun run lint
+      - name: Run automated test suite
+        run: bun run test
+      - name: Build production assets
+        run: bun run build

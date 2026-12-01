@@ -17,8 +17,6 @@ import {
   AlertTriangle,
   Clock,
   FileText,
-  Eye,
-  EyeOff,
   Save,
   Send,
   RefreshCw,
@@ -80,8 +78,6 @@ export const ClientKycVerification: React.FC<ClientKycVerificationProps> = ({
   const [postalCode, setPostalCode] = useState('');
   const [governmentIdType, setGovernmentIdType] = useState<GovernmentIdType | ''>('');
   const [governmentIdNumber, setGovernmentIdNumber] = useState('');
-  const [ssnInput, setSsnInput] = useState('');
-  const [showSsn, setShowSsn] = useState(false);
   const [livenessMethod, setLivenessMethod] = useState<'camera_capture' | 'selfie_upload'>('selfie_upload');
   const [consentAccepted, setConsentAccepted] = useState(false);
 
@@ -141,9 +137,18 @@ export const ClientKycVerification: React.FC<ClientKycVerificationProps> = ({
   const frontDoc =
     governmentIdType === 'passport'
       ? getUploadedDoc(['passport', 'gov_id_front'])
-      : getUploadedDoc(['gov_id_front', 'national_id']);
-  const backDoc = getUploadedDoc(['gov_id_back']);
+      : governmentIdType === 'drivers_license'
+        ? getUploadedDoc(['drivers_license_front', 'gov_id_front', 'national_id'])
+        : getUploadedDoc(['gov_id_front', 'national_id']);
+  const backDoc = getUploadedDoc(['drivers_license_back', 'gov_id_back']);
+  const frontUploadType: KycDocumentType =
+    governmentIdType === 'passport' ? 'passport' :
+    governmentIdType === 'drivers_license' ? 'drivers_license_front' : 'gov_id_front';
+  const backUploadType: KycDocumentType =
+    governmentIdType === 'drivers_license' ? 'drivers_license_back' : 'gov_id_back';
   const selfieDoc = getUploadedDoc(['liveness_capture', 'selfie']);
+  const proofOfAddressDoc = getUploadedDoc(['proof_of_address']);
+  const ssnDocumentDoc = getUploadedDoc(['ssn_document']);
   const supplementalDocs = documents.filter(d => d.uploadStatus === 'uploaded' && d.documentType === 'supplemental');
 
   const stopCamera = () => {
@@ -224,6 +229,10 @@ export const ClientKycVerification: React.FC<ClientKycVerificationProps> = ({
       setErrorMsg('Unsupported file format. Accepted formats: JPEG, PNG, WEBP, or PDF.');
       return;
     }
+    if (docType !== 'supplemental' && file.type === 'application/pdf') {
+      setErrorMsg('This KYC item must be submitted as a clear photo (JPEG, PNG or WEBP).');
+      return;
+    }
     if (file.size > MAX_FILE_SIZE_BYTES) {
       setErrorMsg('Selected file exceeds the 10 MB maximum upload limit.');
       return;
@@ -259,9 +268,6 @@ export const ClientKycVerification: React.FC<ClientKycVerificationProps> = ({
       livenessVerified: Boolean(selfieDoc),
       consentAccepted
     };
-    if (isUS && ssnInput.trim()) {
-      payload.ssn = ssnInput.trim();
-    }
     return payload;
   };
 
@@ -274,7 +280,6 @@ export const ClientKycVerification: React.FC<ClientKycVerificationProps> = ({
     try {
       const updated = await api.saveClientKycDraft(buildDraftPayload());
       onStateChange(updated);
-      setSsnInput('');
       setGovernmentIdNumber('');
       setSuccessMsg('Verification progress saved securely. You may resume at any time.');
     } catch (err: any) {
@@ -295,7 +300,6 @@ export const ClientKycVerification: React.FC<ClientKycVerificationProps> = ({
     try {
       const updated = await api.submitClientKyc(buildDraftPayload());
       onStateChange(updated);
-      setSsnInput('');
       setGovernmentIdNumber('');
       setSuccessMsg('Your identity verification dossier has been submitted and placed Under Review by R3 Compliance.');
     } catch (err: any) {
@@ -519,8 +523,7 @@ export const ClientKycVerification: React.FC<ClientKycVerificationProps> = ({
                     const next = e.target.value;
                     setCountry(next);
                     if (!isUSCountry(next)) {
-                      setSsnInput('');
-                      if (governmentIdType === 'state_id') {
+                                      if (governmentIdType === 'state_id') {
                         setGovernmentIdType('national_id');
                       }
                     }
@@ -678,56 +681,14 @@ export const ClientKycVerification: React.FC<ClientKycVerificationProps> = ({
               </div>
             </div>
 
-            {/* US Only Encrypted SSN Field */}
-            {isUS && (
-              <div className="p-4 bg-stone-50 border border-stone-200 space-y-3">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <Lock className="w-4 h-4 text-[#0A192F]" />
-                    <label className="text-[11px] uppercase tracking-wider text-[#0A192F] font-semibold">
-                      US Social Security Number (AES-256 Encrypted) <span className="text-red-500">*</span>
-                    </label>
-                  </div>
-                  {v?.ssnProvided && v.ssnMasked && (
-                    <span className="font-mono text-[11px] px-2.5 py-0.5 bg-emerald-50 border border-emerald-200 text-emerald-800">
-                      Tokenized On File: {v.ssnMasked}
-                    </span>
-                  )}
-                </div>
-
-                <div className="relative max-w-sm">
-                  <input
-                    type={showSsn ? 'text' : 'password'}
-                    value={ssnInput}
-                    onChange={e => setSsnInput(e.target.value)}
-                    placeholder={v?.ssnProvided ? 'Enter new SSN only to replace existing token' : 'XXX-XX-XXXX'}
-                    disabled={!isEditable}
-                    autoComplete="off"
-                    className="w-full text-xs font-mono px-3.5 py-2.5 pr-10 border border-stone-300 bg-white disabled:bg-stone-100"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowSsn(s => !s)}
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-stone-500 hover:text-[#0A192F]"
-                    aria-label={showSsn ? 'Hide SSN' : 'Show SSN'}
-                  >
-                    {showSsn ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                  </button>
-                </div>
-                {fieldErrors.ssn && <p className="text-[11px] text-red-600">{fieldErrors.ssn}</p>}
-                <p className="text-[11px] text-stone-600 font-light leading-relaxed">
-                  Required only for clients located in the United States. Your SSN is immediately encrypted using AES-256-GCM prior to database storage and is never displayed in plain text, emails, or audit logs.
-                </p>
-              </div>
-            )}
-
+            {/* US-only SSN evidence is collected as a restricted document image, never as a plain-text field. */}
             {/* Document Uploads */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2">
               {/* Front / Biodata Page */}
               <div className="p-4 border border-dashed border-stone-300 bg-stone-50/70 space-y-2">
                 <div className="flex items-center justify-between">
                   <span className="text-[11px] uppercase tracking-wider font-semibold text-[#0A192F]">
-                    {governmentIdType === 'passport' ? 'Passport Biodata Page *' : 'Government ID — Front Side *'}
+                    {governmentIdType === 'passport' ? 'Passport Biodata Page *' : governmentIdType === 'drivers_license' ? "Driver's Licence — Front Photo *" : 'Government ID — Front Side *'}
                   </span>
                   {frontDoc && (
                     <span className="text-[10px] font-mono text-emerald-700 flex items-center gap-1">
@@ -736,7 +697,7 @@ export const ClientKycVerification: React.FC<ClientKycVerificationProps> = ({
                   )}
                 </div>
                 <p className="text-[11px] text-stone-500 font-light">
-                  JPEG, PNG, WEBP or PDF (Max 10 MB). Ensure all four corners and text are sharp and legible.
+                  JPEG, PNG or WEBP photo (Max 10 MB). Ensure all four corners and text are sharp and legible.
                 </p>
                 {frontDoc && (
                   <div className="p-2 bg-white border border-stone-200 text-[11px] flex items-center justify-between font-mono">
@@ -746,7 +707,7 @@ export const ClientKycVerification: React.FC<ClientKycVerificationProps> = ({
                 )}
                 {isEditable && (
                   <label className="inline-flex items-center gap-2 px-3 py-1.5 bg-[#0A192F] hover:bg-[#112240] text-white text-[11px] uppercase tracking-wider cursor-pointer transition-colors">
-                    {uploadingDocType === (governmentIdType === 'passport' ? 'passport' : 'gov_id_front') ? (
+                    {uploadingDocType === frontUploadType ? (
                       <RefreshCw className="w-3.5 h-3.5 animate-spin" />
                     ) : (
                       <Upload className="w-3.5 h-3.5 text-[#D4AF37]" />
@@ -754,11 +715,11 @@ export const ClientKycVerification: React.FC<ClientKycVerificationProps> = ({
                     <span>{frontDoc ? 'Replace File' : 'Upload File'}</span>
                     <input
                       type="file"
-                      accept=".jpg,.jpeg,.png,.webp,.pdf,image/jpeg,image/png,image/webp,application/pdf"
+                      accept="image/jpeg,image/png,image/webp"
                       className="hidden"
                       onChange={e =>
                         handleFileSelected(
-                          governmentIdType === 'passport' ? 'passport' : 'gov_id_front',
+                          frontUploadType,
                           e.target.files?.[0] || null
                         )
                       }
@@ -773,7 +734,7 @@ export const ClientKycVerification: React.FC<ClientKycVerificationProps> = ({
                 <div className="p-4 border border-dashed border-stone-300 bg-stone-50/70 space-y-2">
                   <div className="flex items-center justify-between">
                     <span className="text-[11px] uppercase tracking-wider font-semibold text-[#0A192F]">
-                      Government ID — Back Side *
+                      {governmentIdType === 'drivers_license' ? "Driver's Licence — Back Photo *" : 'Government ID — Back Side *'}
                     </span>
                     {backDoc && (
                       <span className="text-[10px] font-mono text-emerald-700 flex items-center gap-1">
@@ -792,7 +753,7 @@ export const ClientKycVerification: React.FC<ClientKycVerificationProps> = ({
                   )}
                   {isEditable && (
                     <label className="inline-flex items-center gap-2 px-3 py-1.5 bg-[#0A192F] hover:bg-[#112240] text-white text-[11px] uppercase tracking-wider cursor-pointer transition-colors">
-                      {uploadingDocType === 'gov_id_back' ? (
+                      {uploadingDocType === backUploadType ? (
                         <RefreshCw className="w-3.5 h-3.5 animate-spin" />
                       ) : (
                         <Upload className="w-3.5 h-3.5 text-[#D4AF37]" />
@@ -800,9 +761,9 @@ export const ClientKycVerification: React.FC<ClientKycVerificationProps> = ({
                       <span>{backDoc ? 'Replace File' : 'Upload Back Side'}</span>
                       <input
                         type="file"
-                        accept=".jpg,.jpeg,.png,.webp,.pdf,image/jpeg,image/png,image/webp,application/pdf"
+                        accept="image/jpeg,image/png,image/webp"
                         className="hidden"
-                        onChange={e => handleFileSelected('gov_id_back', e.target.files?.[0] || null)}
+                        onChange={e => handleFileSelected(backUploadType, e.target.files?.[0] || null)}
                       />
                     </label>
                   )}
@@ -810,6 +771,37 @@ export const ClientKycVerification: React.FC<ClientKycVerificationProps> = ({
                 </div>
               )}
             </div>
+
+            {/* Mandatory proof of current residential / registered address */}
+            <div className="bg-white border border-[#E2DDD3] p-5">
+              <div className="flex items-center justify-between gap-3 mb-2">
+                <h4 className="text-xs font-semibold uppercase tracking-wider text-[#0A192F]">Proof of Address *</h4>
+                {proofOfAddressDoc && <span className="text-[10px] text-emerald-700 inline-flex items-center gap-1"><CheckCircle2 className="w-3 h-3" /> Uploaded</span>}
+              </div>
+              <p className="text-[11px] text-stone-500 mb-3">Upload a clear photo of a recent utility bill, bank statement, government letter or other accepted proof showing your name and address. JPEG, PNG or WEBP only; maximum 10 MB.</p>
+              {proofOfAddressDoc && <p className="text-[11px] text-stone-600 mb-2">{proofOfAddressDoc.originalFilename} · {formatBytes(proofOfAddressDoc.fileSizeBytes)}</p>}
+              <label className="inline-flex items-center gap-2 px-4 py-2 border border-stone-300 text-[11px] uppercase tracking-wider cursor-pointer hover:border-[#0A192F]">
+                <Upload className="w-3.5 h-3.5" /> {proofOfAddressDoc ? 'Replace Proof of Address' : 'Upload Proof of Address'}
+                <input type="file" accept="image/jpeg,image/png,image/webp" className="hidden" disabled={!isEditable || uploadingDocType === 'proof_of_address'} onChange={e => handleFileSelected('proof_of_address', e.target.files?.[0] || null)} />
+              </label>
+              {fieldErrors.proofOfAddress && <p className="text-[11px] text-red-600 mt-2">{fieldErrors.proofOfAddress}</p>}
+            </div>
+
+            {isUS && (
+              <div className="bg-white border border-[#E2DDD3] p-5">
+                <div className="flex items-center justify-between gap-3 mb-2">
+                  <h4 className="text-xs font-semibold uppercase tracking-wider text-[#0A192F]">Social Security Card / SSN Evidence *</h4>
+                  {ssnDocumentDoc && <span className="text-[10px] text-emerald-700 inline-flex items-center gap-1"><CheckCircle2 className="w-3 h-3" /> Uploaded</span>}
+                </div>
+                <p className="text-[11px] text-stone-500 mb-3">Upload a clear photo of your Social Security card or official SSN evidence. This is required only for US applicants and is stored in restricted compliance storage. Do not email or enter your SSN as plain text.</p>
+                {ssnDocumentDoc && <p className="text-[11px] text-stone-600 mb-2">{ssnDocumentDoc.originalFilename} · {formatBytes(ssnDocumentDoc.fileSizeBytes)}</p>}
+                <label className="inline-flex items-center gap-2 px-4 py-2 border border-stone-300 text-[11px] uppercase tracking-wider cursor-pointer hover:border-[#0A192F]">
+                  <Upload className="w-3.5 h-3.5" /> {ssnDocumentDoc ? 'Replace SSN Evidence' : 'Upload SSN Evidence'}
+                  <input type="file" accept="image/jpeg,image/png,image/webp" className="hidden" disabled={!isEditable || uploadingDocType === 'ssn_document'} onChange={e => handleFileSelected('ssn_document', e.target.files?.[0] || null)} />
+                </label>
+                {fieldErrors.ssnDocument && <p className="text-[11px] text-red-600 mt-2">{fieldErrors.ssnDocument}</p>}
+              </div>
+            )}
 
             {/* Supplemental Documentation (when Action Required or optional extra proof) */}
             {(kycState.verificationStatus === 'action_required' || supplementalDocs.length > 0) && (
