@@ -512,7 +512,7 @@ adminRouter.post('/applications/:id/review', requireRoles('super_admin', 'affili
   }
 
   try {
-    const updated = await reviewAffiliateApplication(id, status, statusNotes, req.user!.fullName);
+    const updated = await reviewAffiliateApplication(id, status, statusNotes, req.user!.id);
 
     await recordAuditLog(
       req.user!.email,
