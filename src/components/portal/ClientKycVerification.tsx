@@ -226,6 +226,10 @@ export const ClientKycVerification: React.FC<ClientKycVerificationProps> = ({
       setErrorMsg('Unsupported file format. Accepted formats: JPEG, PNG, WEBP, or PDF.');
       return;
     }
+    if (!['proof_of_address', 'supplemental'].includes(docType) && file.type === 'application/pdf') {
+      setErrorMsg('This KYC item must be submitted as a clear photo (JPEG, PNG or WEBP).');
+      return;
+    }
     if (file.size > MAX_FILE_SIZE_BYTES) {
       setErrorMsg('Selected file exceeds the 10 MB maximum upload limit.');
       return;
