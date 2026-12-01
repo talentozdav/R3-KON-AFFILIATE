@@ -74,10 +74,10 @@ export const api = {
     return request('/api/auth/me');
   },
 
-  async login(email: string, password?: string): Promise<{ success: boolean; token: string; user: User }> {
+  async login(email: string, password?: string, referenceNumber?: string): Promise<{ success: boolean; token: string; user: User }> {
     const res = await request<{ success: boolean; token: string; user: User }>('/api/auth/login', {
       method: 'POST',
-      body: JSON.stringify({ email, password })
+      body: JSON.stringify({ email, password, referenceNumber })
     });
     setAuthToken(res.token);
     return res;
