@@ -137,7 +137,6 @@ authRouter.post('/login', async (req: AuthenticatedRequest, res: Response) => {
           const { data: clientRegistration, error: clientRefErr } = await supabaseAdmin
             .from('client_registrations')
             .select('id,reference_number')
-            .eq('user_id', data.user.id)
             .ilike('email', normalizedEmail)
             .eq('reference_number', cleanRef)
             .maybeSingle();
