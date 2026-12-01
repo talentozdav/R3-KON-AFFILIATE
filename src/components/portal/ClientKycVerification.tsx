@@ -17,8 +17,6 @@ import {
   AlertTriangle,
   Clock,
   FileText,
-  Eye,
-  EyeOff,
   Save,
   Send,
   RefreshCw,
@@ -80,8 +78,6 @@ export const ClientKycVerification: React.FC<ClientKycVerificationProps> = ({
   const [postalCode, setPostalCode] = useState('');
   const [governmentIdType, setGovernmentIdType] = useState<GovernmentIdType | ''>('');
   const [governmentIdNumber, setGovernmentIdNumber] = useState('');
-  const [ssnInput, setSsnInput] = useState('');
-  const [showSsn, setShowSsn] = useState(false);
   const [livenessMethod, setLivenessMethod] = useState<'camera_capture' | 'selfie_upload'>('selfie_upload');
   const [consentAccepted, setConsentAccepted] = useState(false);
 
@@ -272,9 +268,6 @@ export const ClientKycVerification: React.FC<ClientKycVerificationProps> = ({
       livenessVerified: Boolean(selfieDoc),
       consentAccepted
     };
-    if (isUS && ssnInput.trim()) {
-      payload.ssn = ssnInput.trim();
-    }
     return payload;
   };
 
@@ -287,7 +280,6 @@ export const ClientKycVerification: React.FC<ClientKycVerificationProps> = ({
     try {
       const updated = await api.saveClientKycDraft(buildDraftPayload());
       onStateChange(updated);
-      setSsnInput('');
       setGovernmentIdNumber('');
       setSuccessMsg('Verification progress saved securely. You may resume at any time.');
     } catch (err: any) {
@@ -308,7 +300,6 @@ export const ClientKycVerification: React.FC<ClientKycVerificationProps> = ({
     try {
       const updated = await api.submitClientKyc(buildDraftPayload());
       onStateChange(updated);
-      setSsnInput('');
       setGovernmentIdNumber('');
       setSuccessMsg('Your identity verification dossier has been submitted and placed Under Review by R3 Compliance.');
     } catch (err: any) {
@@ -532,8 +523,7 @@ export const ClientKycVerification: React.FC<ClientKycVerificationProps> = ({
                     const next = e.target.value;
                     setCountry(next);
                     if (!isUSCountry(next)) {
-                      setSsnInput('');
-                      if (governmentIdType === 'state_id') {
+                                      if (governmentIdType === 'state_id') {
                         setGovernmentIdType('national_id');
                       }
                     }
@@ -691,49 +681,7 @@ export const ClientKycVerification: React.FC<ClientKycVerificationProps> = ({
               </div>
             </div>
 
-            {/* US Only Encrypted SSN Field */}
-            {isUS && (
-              <div className="p-4 bg-stone-50 border border-stone-200 space-y-3">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <Lock className="w-4 h-4 text-[#0A192F]" />
-                    <label className="text-[11px] uppercase tracking-wider text-[#0A192F] font-semibold">
-                      US Social Security Number (AES-256 Encrypted) <span className="text-red-500">*</span>
-                    </label>
-                  </div>
-                  {v?.ssnProvided && v.ssnMasked && (
-                    <span className="font-mono text-[11px] px-2.5 py-0.5 bg-emerald-50 border border-emerald-200 text-emerald-800">
-                      Tokenized On File: {v.ssnMasked}
-                    </span>
-                  )}
-                </div>
-
-                <div className="relative max-w-sm">
-                  <input
-                    type={showSsn ? 'text' : 'password'}
-                    value={ssnInput}
-                    onChange={e => setSsnInput(e.target.value)}
-                    placeholder={v?.ssnProvided ? 'Enter new SSN only to replace existing token' : 'XXX-XX-XXXX'}
-                    disabled={!isEditable}
-                    autoComplete="off"
-                    className="w-full text-xs font-mono px-3.5 py-2.5 pr-10 border border-stone-300 bg-white disabled:bg-stone-100"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowSsn(s => !s)}
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-stone-500 hover:text-[#0A192F]"
-                    aria-label={showSsn ? 'Hide SSN' : 'Show SSN'}
-                  >
-                    {showSsn ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                  </button>
-                </div>
-                {fieldErrors.ssn && <p className="text-[11px] text-red-600">{fieldErrors.ssn}</p>}
-                <p className="text-[11px] text-stone-600 font-light leading-relaxed">
-                  Required only for clients located in the United States. Your SSN is immediately encrypted using AES-256-GCM prior to database storage and is never displayed in plain text, emails, or audit logs.
-                </p>
-              </div>
-            )}
-
+            {/* US-only SSN evidence is collected as a restricted document image, never as a plain-text field. */}
             {/* Document Uploads */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2">
               {/* Front / Biodata Page */}
