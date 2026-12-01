@@ -11,7 +11,8 @@ import {
   generateUniqueReferralCode,
   mapAffiliateRow,
   recordAuditLog,
-  resolveAppOrigin
+  resolveAppOrigin,
+  verifyAffiliateActivationToken
 } from '../supabase.js';
 import { db as memoryDb, hashPassword, verifyPassword } from '../db.js';
 import { AuthenticatedRequest } from '../middleware/auth.js';
@@ -259,7 +260,7 @@ authRouter.post('/login', async (req: AuthenticatedRequest, res: Response) => {
 
 // 3. Partner Account Activation (Approved Applicants activate account & set password)
 authRouter.post('/activate', async (req: AuthenticatedRequest, res: Response) => {
-  const { email, referenceNumber, password } = req.body;
+  const { email, referenceNumber, password, token } = req.body;
 
   if (!email || typeof email !== 'string' || !referenceNumber || typeof referenceNumber !== 'string' || !password) {
     return res.status(400).json({ error: 'Email, application reference number, and new password are required.' });
@@ -286,6 +287,18 @@ authRouter.post('/activate', async (req: AuthenticatedRequest, res: Response) =>
       return res.status(400).json({
         error: 'Application not approved',
         message: `Your application is currently in '${application.status}' status. Only approved applications can be activated.`
+      });
+    }
+
+    const tokenCheck = verifyAffiliateActivationToken(String(token || ''), {
+      applicationId: application.id,
+      referenceNumber: application.referenceNumber,
+      email: normalizedEmail
+    });
+    if (!tokenCheck.valid) {
+      return res.status(401).json({
+        error: 'Invalid Activation Link',
+        message: tokenCheck.reason || 'Open the latest activation link sent to your registered email address.'
       });
     }
 
