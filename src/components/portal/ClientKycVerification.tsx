@@ -233,7 +233,7 @@ export const ClientKycVerification: React.FC<ClientKycVerificationProps> = ({
       setErrorMsg('Unsupported file format. Accepted formats: JPEG, PNG, WEBP, or PDF.');
       return;
     }
-    if (!['proof_of_address', 'supplemental'].includes(docType) && file.type === 'application/pdf') {
+    if (docType !== 'supplemental' && file.type === 'application/pdf') {
       setErrorMsg('This KYC item must be submitted as a clear photo (JPEG, PNG or WEBP).');
       return;
     }
@@ -830,11 +830,11 @@ export const ClientKycVerification: React.FC<ClientKycVerificationProps> = ({
                 <h4 className="text-xs font-semibold uppercase tracking-wider text-[#0A192F]">Proof of Address *</h4>
                 {proofOfAddressDoc && <span className="text-[10px] text-emerald-700 inline-flex items-center gap-1"><CheckCircle2 className="w-3 h-3" /> Uploaded</span>}
               </div>
-              <p className="text-[11px] text-stone-500 mb-3">Upload a recent utility bill, bank statement, government letter or other accepted proof showing your name and address. JPG, PNG, WEBP or PDF; maximum 10 MB.</p>
+              <p className="text-[11px] text-stone-500 mb-3">Upload a clear photo of a recent utility bill, bank statement, government letter or other accepted proof showing your name and address. JPEG, PNG or WEBP only; maximum 10 MB.</p>
               {proofOfAddressDoc && <p className="text-[11px] text-stone-600 mb-2">{proofOfAddressDoc.originalFilename} · {formatBytes(proofOfAddressDoc.fileSizeBytes)}</p>}
               <label className="inline-flex items-center gap-2 px-4 py-2 border border-stone-300 text-[11px] uppercase tracking-wider cursor-pointer hover:border-[#0A192F]">
                 <Upload className="w-3.5 h-3.5" /> {proofOfAddressDoc ? 'Replace Proof of Address' : 'Upload Proof of Address'}
-                <input type="file" accept="image/jpeg,image/png,image/webp,application/pdf" className="hidden" disabled={!isEditable || uploadingDocType === 'proof_of_address'} onChange={e => handleFileSelected('proof_of_address', e.target.files?.[0] || null)} />
+                <input type="file" accept="image/jpeg,image/png,image/webp" className="hidden" disabled={!isEditable || uploadingDocType === 'proof_of_address'} onChange={e => handleFileSelected('proof_of_address', e.target.files?.[0] || null)} />
               </label>
               {fieldErrors.proofOfAddress && <p className="text-[11px] text-red-600 mt-2">{fieldErrors.proofOfAddress}</p>}
             </div>
@@ -845,11 +845,11 @@ export const ClientKycVerification: React.FC<ClientKycVerificationProps> = ({
                   <h4 className="text-xs font-semibold uppercase tracking-wider text-[#0A192F]">Social Security Card / SSN Evidence *</h4>
                   {ssnDocumentDoc && <span className="text-[10px] text-emerald-700 inline-flex items-center gap-1"><CheckCircle2 className="w-3 h-3" /> Uploaded</span>}
                 </div>
-                <p className="text-[11px] text-stone-500 mb-3">Upload a clear photo of your Social Security card or official SSN evidence. This is required only for US applicants and is stored in restricted compliance storage.</p>
+                <p className="text-[11px] text-stone-500 mb-3">Upload a clear photo of your Social Security card or official SSN evidence. This is required only for US applicants and is stored in restricted compliance storage. Do not email or enter your SSN as plain text.</p>
                 {ssnDocumentDoc && <p className="text-[11px] text-stone-600 mb-2">{ssnDocumentDoc.originalFilename} · {formatBytes(ssnDocumentDoc.fileSizeBytes)}</p>}
                 <label className="inline-flex items-center gap-2 px-4 py-2 border border-stone-300 text-[11px] uppercase tracking-wider cursor-pointer hover:border-[#0A192F]">
                   <Upload className="w-3.5 h-3.5" /> {ssnDocumentDoc ? 'Replace SSN Evidence' : 'Upload SSN Evidence'}
-                  <input type="file" accept="image/jpeg,image/png,image/webp,application/pdf" className="hidden" disabled={!isEditable || uploadingDocType === 'ssn_document'} onChange={e => handleFileSelected('ssn_document', e.target.files?.[0] || null)} />
+                  <input type="file" accept="image/jpeg,image/png,image/webp" className="hidden" disabled={!isEditable || uploadingDocType === 'ssn_document'} onChange={e => handleFileSelected('ssn_document', e.target.files?.[0] || null)} />
                 </label>
                 {fieldErrors.ssnDocument && <p className="text-[11px] text-red-600 mt-2">{fieldErrors.ssnDocument}</p>}
               </div>
