@@ -276,13 +276,15 @@ export async function sendAffiliateApplicationStatusUpdate(params: {
   referenceNumber: string;
   status: string;
   statusNotes?: string;
+  activationUrl?: string;
 }): Promise<SendEmailResult> {
   const safeName = escapeHtml(params.fullName);
   const safeRef = escapeHtml(params.referenceNumber);
   const safeStatus = escapeHtml(params.status.replace(/_/g, ' '));
   const safeNotes = escapeHtml(params.statusNotes || '');
+  const safeActivationUrl = params.activationUrl ? escapeHtml(params.activationUrl) : '';
   const statusMessage = params.status === 'APPROVED'
-    ? 'Your partnership application has been approved. R3 will provide or display the next account activation step through the Affiliate Portal.'
+    ? 'Your partnership application has been approved. Use the secure activation link below to create your partner portal credentials. You will need your registered email address, application reference number and a password.'
     : params.status === 'REJECTED'
       ? 'After review, R3 is unable to approve your partnership application at this time.'
       : params.status === 'INFORMATION_REQUESTED'
@@ -300,6 +302,7 @@ export async function sendAffiliateApplicationStatusUpdate(params: {
         <p>${statusMessage}</p>
         <p>Application reference: <strong>${safeRef}</strong></p>
         <p>Current status: <strong>${safeStatus}</strong></p>
+        ${safeActivationUrl ? `<div style="text-align:center;margin:28px 0;"><a href="${safeActivationUrl}" style="display:inline-block;background:#0A192F;color:#FAF9F6;padding:14px 26px;text-decoration:none;font-weight:600;">Activate Partner Account</a></div>` : ''}
         ${safeNotes ? `<div style="padding:16px; background:#f8fafc; border:1px solid #e2e8f0;"><strong>Message from the review team</strong><p style="white-space:pre-wrap;">${safeNotes}</p></div>` : ''}
         <p style="font-size:12px;color:#64748b;margin-top:28px;">For assistance, contact services@r3-konaffiliate.online.</p>
       </div>
