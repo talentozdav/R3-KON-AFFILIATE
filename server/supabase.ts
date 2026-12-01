@@ -973,7 +973,7 @@ export async function recordReferralClick(data: {
 
 export async function getReferralClicks(affiliateId?: string): Promise<any[]> {
   if (supabaseAdmin) {
-    let query = supabaseAdmin.from('referral_clicks').select('*').order('timestamp', { ascending: false });
+    let query = supabaseAdmin.from('referral_clicks').select('*').order('clicked_at', { ascending: false });
     if (affiliateId) query = query.eq('affiliate_id', affiliateId);
     const { data, error } = await query;
     if (error) {
@@ -1056,7 +1056,7 @@ function mapReferralClickRow(r: any) {
     isUnique: Boolean(r.is_unique),
     referer: r.referer || undefined,
     userAgent: r.user_agent || undefined,
-    timestamp: r.timestamp
+    timestamp: r.clicked_at
   };
 }
 
@@ -1369,7 +1369,8 @@ export async function generateCommission(data: {
         applied_commission_rate: rate,
         commission_amount: commissionAmount,
         currency: 'USD',
-        status: 'pending'
+        status: 'pending',
+        created_at: now
       })
       .select()
       .single();
@@ -1400,7 +1401,7 @@ export async function generateCommission(data: {
 
 export async function getCommissions(affiliateId?: string): Promise<any[]> {
   if (supabaseAdmin) {
-    let query = supabaseAdmin.from('commissions').select('*').order('date_recorded', { ascending: false });
+    let query = supabaseAdmin.from('commissions').select('*').order('created_at', { ascending: false });
     if (affiliateId) query = query.eq('affiliate_id', affiliateId);
 
     const { data, error } = await query;
@@ -1606,7 +1607,7 @@ export async function recordAuditLog(
       target_id: targetId,
       details,
       ip_address: ipAddress || null,
-      timestamp: now
+      created_at: now
     });
     if (error) {
       throw new Error(`Database error recording audit log: ${error.message}`);
@@ -1623,7 +1624,7 @@ export async function getAuditLogs(): Promise<any[]> {
     const { data, error } = await supabaseAdmin
       .from('audit_logs')
       .select('*')
-      .order('timestamp', { ascending: false })
+      .order('created_at', { ascending: false })
       .limit(200);
 
     if (error) {
@@ -1651,7 +1652,7 @@ function mapCommissionRow(r: any) {
     auditReason: r.audit_reason || undefined,
     approvedBy: r.approved_by || undefined,
     approvedAt: r.approved_at || undefined,
-    dateRecorded: r.date_recorded
+    dateRecorded: r.created_at
   };
 }
 
