@@ -657,13 +657,8 @@ adminRouter.post('/applications/:id/activate', requireRoles('super_admin', 'affi
             message: 'Cannot assign affiliate role to a privileged administrative account.'
           });
         }
-        if (existingClientProfile) {
-          return res.status(409).json({
-            error: 'Account Conflict',
-            message: 'This email belongs to an active Client Portal profile.'
-          });
-        }
-
+        // Existing client_profiles are intentionally preserved. The same Supabase Auth
+        // identity may hold both client and affiliate memberships.
         userId = existingAuth.id;
         const { error: updAuthErr } = await supabaseAdmin.auth.admin.updateUserById(userId, {
           user_metadata: { role: 'affiliate', full_name: app.fullName }
