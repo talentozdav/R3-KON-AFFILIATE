@@ -283,6 +283,7 @@ export interface AuthenticatedUser {
   affiliateId?: string;
   clientId?: string;
   membershipTier?: string;
+  roles?: Array<'super_admin' | 'affiliate_manager' | 'finance_manager' | 'compliance_officer' | 'affiliate' | 'client'>;
 }
 
 /**
@@ -292,94 +293,72 @@ export interface AuthenticatedUser {
 export async function verifySupabaseToken(token: string): Promise<AuthenticatedUser | null> {
   if (!token) return null;
 
-  // 1. If Supabase is configured, verify cryptographically via Supabase Auth
   if (supabaseAdmin) {
     try {
       const { data, error } = await supabaseAdmin.auth.getUser(token);
       const user = data?.user;
       if (!error && user && user.email) {
-        // Check if user is a client account via metadata or client_profiles
-        if (user.user_metadata?.role === 'client') {
-          const { data: clientProfile } = await supabaseAdmin
-            .from('client_profiles')
-            .select('*')
-            .eq('id', user.id)
-            .maybeSingle();
+        const [profileResult, clientResult, affiliateResult, membershipResult] = await Promise.all([
+          supabaseAdmin.from('profiles').select('*').eq('id', user.id).maybeSingle(),
+          supabaseAdmin.from('client_profiles').select('*').eq('id', user.id).maybeSingle(),
+          supabaseAdmin.from('affiliates').select('id,status').eq('user_id', user.id).maybeSingle(),
+          supabaseAdmin.from('account_role_memberships').select('role,status').eq('user_id', user.id).eq('status', 'active')
+        ]);
 
-          return {
-            id: user.id,
-            email: user.email,
-            fullName: clientProfile?.full_name || user.user_metadata?.full_name || user.email,
-            role: 'client',
-            status: clientProfile?.status || 'active',
-            clientId: clientProfile?.id || user.id,
-            membershipTier: clientProfile?.membership_tier || 'Executive Contingency Retainer'
-          };
+        if (profileResult.error) throw new Error(profileResult.error.message);
+        if (clientResult.error) throw new Error(clientResult.error.message);
+        if (affiliateResult.error) throw new Error(affiliateResult.error.message);
+        if (membershipResult.error) throw new Error(membershipResult.error.message);
+
+        const profile = profileResult.data;
+        const clientProfile = clientResult.data;
+        const affiliate = affiliateResult.data;
+        const roles = new Set<string>((membershipResult.data || []).map((m: any) => m.role));
+
+        if (profile?.role) roles.add(profile.role);
+        if (clientProfile) roles.add('client');
+        if (affiliate?.status === 'active') roles.add('affiliate');
+
+        const allowedRoles = ['super_admin', 'affiliate_manager', 'finance_manager', 'compliance_officer', 'affiliate', 'client'];
+        const availableRoles = Array.from(roles).filter(role => allowedRoles.includes(role)) as AuthenticatedUser['roles'];
+        const requestedActiveRole = user.app_metadata?.r3_active_role;
+        const activeRole = availableRoles?.includes(requestedActiveRole)
+          ? requestedActiveRole
+          : profile?.role && availableRoles?.includes(profile.role as any)
+            ? profile.role
+            : clientProfile
+              ? 'client'
+              : affiliate
+                ? 'affiliate'
+                : (user.user_metadata?.role as any) || 'client';
+
+        if (!availableRoles?.length) {
+          availableRoles?.push(activeRole);
         }
 
-        // First check staff / affiliate profile
-        const { data: profile } = await supabaseAdmin
-          .from('profiles')
-          .select('*')
-          .eq('id', user.id)
-          .maybeSingle();
+        const status = activeRole === 'client'
+          ? clientProfile?.status || 'active'
+          : profile?.role === activeRole
+            ? profile.status
+            : affiliate?.status || profile?.status || 'active';
 
-        if (profile) {
-          let affiliateId: string | undefined;
-          if (profile.role === 'affiliate') {
-            const { data: aff } = await supabaseAdmin
-              .from('affiliates')
-              .select('id')
-              .eq('user_id', user.id)
-              .maybeSingle();
-            affiliateId = aff?.id;
-          }
-
-          return {
-            id: user.id,
-            email: user.email,
-            fullName: profile.full_name || user.user_metadata?.full_name || user.email,
-            role: profile.role,
-            status: profile.status,
-            affiliateId
-          };
-        }
-
-        // Check client profile
-        const { data: clientProfile } = await supabaseAdmin
-          .from('client_profiles')
-          .select('*')
-          .eq('id', user.id)
-          .maybeSingle();
-
-        if (clientProfile) {
-          return {
-            id: user.id,
-            email: user.email,
-            fullName: clientProfile.full_name,
-            role: 'client',
-            status: clientProfile.status,
-            clientId: clientProfile.id,
-            membershipTier: clientProfile.membership_tier
-          };
-        }
-
-        // Fallback: user exists in auth.users with user_metadata
-        const roleFromMeta = (user.user_metadata?.role as any) || 'client';
         return {
           id: user.id,
           email: user.email,
-          fullName: user.user_metadata?.full_name || user.email,
-          role: roleFromMeta,
-          status: 'active'
+          fullName: clientProfile?.full_name || profile?.full_name || user.user_metadata?.full_name || user.email,
+          role: activeRole,
+          roles: availableRoles,
+          status,
+          affiliateId: affiliate?.id || undefined,
+          clientId: clientProfile?.id || undefined,
+          membershipTier: clientProfile?.membership_tier || undefined
         };
       }
-    } catch {
-      // Non-JWT token, handled below in non-production
+    } catch (err: any) {
+      console.warn('[R3 Auth] Supabase token/profile verification failed:', err.message);
     }
   }
 
-  // 2. In non-production only, allow local test credentials
   if (!isProduction) {
     const user = memoryDb.users.find(u => u.email.toLowerCase() === token.toLowerCase());
     if (user && user.status === 'active') {
@@ -388,6 +367,7 @@ export async function verifySupabaseToken(token: string): Promise<AuthenticatedU
         email: user.email,
         fullName: user.fullName,
         role: user.role as any,
+        roles: [user.role as any],
         status: user.status,
         affiliateId: user.affiliateId
       };
@@ -400,6 +380,7 @@ export async function verifySupabaseToken(token: string): Promise<AuthenticatedU
         email: client.email,
         fullName: client.fullName,
         role: 'client',
+        roles: ['client'],
         status: 'active',
         clientId: client.userId || client.id,
         membershipTier: client.serviceCategory
@@ -413,6 +394,7 @@ export async function verifySupabaseToken(token: string): Promise<AuthenticatedU
         email: aff.email,
         fullName: aff.fullName,
         role: 'affiliate',
+        roles: ['affiliate'],
         status: aff.status,
         affiliateId: aff.id
       };
