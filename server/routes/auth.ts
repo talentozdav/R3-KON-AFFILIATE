@@ -380,7 +380,6 @@ authRouter.post('/activate', async (req: AuthenticatedRequest, res: Response) =>
           // proven the approved application; also verify the password already set.
           const recoverablePartialActivation =
             !existingAffiliateRecord &&
-            !existing.last_sign_in_at &&
             (existingProfile?.role === 'affiliate' ||
               existing.user_metadata?.affiliate_application_id === application.id);
 
