@@ -328,7 +328,8 @@ authRouter.post('/activate', async (req: AuthenticatedRequest, res: Response) =>
         email_confirm: true,
         user_metadata: {
           role: 'affiliate',
-          full_name: application.fullName
+          full_name: application.fullName,
+          affiliate_application_id: application.id
         }
       });
 
@@ -362,9 +363,29 @@ authRouter.post('/activate', async (req: AuthenticatedRequest, res: Response) =>
             .maybeSingle();
 
           userId = existing.id;
+          const { data: existingAffiliateRecord, error: existingAffiliateLookupError } = await supabaseAdmin
+            .from('affiliates')
+            .select('id')
+            .eq('user_id', existing.id)
+            .maybeSingle();
+          if (existingAffiliateLookupError) {
+            return res.status(500).json({
+              error: 'Account Recovery Check Failed',
+              message: existingAffiliateLookupError.message
+            });
+          }
+
+          // Recover an interrupted activation: Auth may have created the user before
+          // a later database insert failed. The signed activation token has already
+          // proven the approved application; also verify the password already set.
+          const recoverablePartialActivation =
+            !existingAffiliateRecord &&
+            !existing.last_sign_in_at &&
+            (existingProfile?.role === 'affiliate' ||
+              existing.user_metadata?.affiliate_application_id === application.id);
+
           if (existingClientProfile) {
-            // A current client is allowed to add an affiliate membership. Verify the
-            // password they already use; never replace an existing client's password.
+            // Existing clients retain their current password when adding affiliate access.
             const existingLogin = await signInWithSupabasePassword(normalizedEmail, password);
             if (existingLogin?.error || !existingLogin?.data?.user) {
               return res.status(401).json({
@@ -372,17 +393,29 @@ authRouter.post('/activate', async (req: AuthenticatedRequest, res: Response) =>
                 message: 'This email already has a Client Portal account. Enter your existing Client Portal password to add the affiliate partnership to the same account.'
               });
             }
+          } else if (recoverablePartialActivation) {
+            const existingLogin = await signInWithSupabasePassword(normalizedEmail, password);
+            if (existingLogin?.error || !existingLogin?.data?.user) {
+              return res.status(401).json({
+                error: 'Previous Activation Password Required',
+                message: 'A previous activation attempt already created this account. Enter the password you set during that attempt. If you no longer have it, use password recovery before retrying.'
+              });
+            }
           } else {
             if (existing.last_sign_in_at || existing.email_confirmed_at) {
               return res.status(409).json({
                 error: 'Account Conflict',
-                message: 'An authenticated account already exists for this email address. Please contact R3 support.'
+                message: 'An authenticated account already exists for this email address. Please contact the R3 Secretariat.'
               });
             }
             const { error: updErr } = await supabaseAdmin.auth.admin.updateUserById(userId, {
               password,
               email_confirm: true,
-              user_metadata: { role: 'affiliate', full_name: application.fullName }
+              user_metadata: {
+                role: 'affiliate',
+                full_name: application.fullName,
+                affiliate_application_id: application.id
+              }
             });
             if (updErr) {
               return res.status(500).json({ error: `Failed to update auth credentials: ${updErr.message}` });
