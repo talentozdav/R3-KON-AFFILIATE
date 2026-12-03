@@ -1,6 +1,8 @@
 import { Router, Response } from 'express';
 import {
   supabaseAdmin,
+  getSupabaseAdmin,
+  getSupabaseConfigStatus,
   signInWithSupabasePassword,
   isProduction,
   getAffiliateById,
@@ -228,9 +230,26 @@ authRouter.post('/login', async (req: AuthenticatedRequest, res: Response) => {
   }
 
   if (isProduction) {
+    const supaStatus = getSupabaseConfigStatus();
+    const missing: string[] = [];
+    if (!process.env.SUPABASE_URL) missing.push('SUPABASE_URL');
+    if (
+      !process.env.SUPABASE_SECRET_KEY &&
+      !process.env.SUPABASE_SERVICE_ROLE_KEY &&
+      !process.env.SUPABASE_SERVICE_KEY &&
+      !process.env.SUPABASE_SERVICE_ROLE
+    ) {
+      missing.push('SUPABASE_SECRET_KEY (or SUPABASE_SERVICE_ROLE_KEY)');
+    }
     return res.status(500).json({
       error: 'Authentication Unavailable',
-      message: 'Server-side Supabase authentication is not configured in production.'
+      message: 'Server-side Supabase authentication is not configured in production.',
+      configError: supaStatus.configError || 'Supabase service credentials are missing or unconfigured in production environment.',
+      details: {
+        projectRef: supaStatus.projectRef || 'mxzjanjdwnhonqensnsw',
+        missingVariables: missing,
+        hint: 'Configure SUPABASE_URL (https://mxzjanjdwnhonqensnsw.supabase.co) and SUPABASE_SECRET_KEY in Vercel Project Settings > Environment Variables for the Production environment, then redeploy.'
+      }
     });
   }
 

@@ -581,6 +581,16 @@ async function runSuite() {
       if (!valid.status.isConfigured || valid.status.projectRef !== 'mxzjanjdwnhonqensnsw') {
         throw new Error('Valid server Supabase configuration failed verification');
       }
+
+      // Hardened quote and trailing slash stripping
+      const quoted = resolveSupabaseConfig({
+        SUPABASE_URL: '"https://mxzjanjdwnhonqensnsw.supabase.co/"',
+        SUPABASE_SERVICE_KEY: '"sb_service_quoted_test"',
+        NODE_ENV: 'production'
+      }, true);
+      if (!quoted.status.isConfigured || quoted.status.projectRef !== 'mxzjanjdwnhonqensnsw' || quoted.supabaseServiceKey !== 'sb_service_quoted_test') {
+        throw new Error('Supabase config must strip quotes and trailing slashes and support SUPABASE_SERVICE_KEY alias');
+      }
     });
 
     // 25. Simulated DB Insert Failure on Affiliate Application

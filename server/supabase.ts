@@ -18,12 +18,32 @@ export function resolveAppOrigin(req?: { headers?: Record<string, any> }): strin
   return PRODUCTION_APP_URL;
 }
 
+export function cleanEnvString(val?: string | null): string {
+  if (!val || typeof val !== 'string') return '';
+  let s = val.trim();
+  if (
+    (s.startsWith('"') && s.endsWith('"')) ||
+    (s.startsWith("'") && s.endsWith("'")) ||
+    (s.startsWith('`') && s.endsWith('`'))
+  ) {
+    s = s.slice(1, -1).trim();
+  }
+  return s;
+}
+
+export function cleanUrlString(val?: string | null): string {
+  const s = cleanEnvString(val);
+  return s.replace(/\/+$/, '');
+}
+
 function getClientActivationHmacKey(): Buffer {
   const baseSecret =
-    process.env.CLIENT_ACTIVATION_SECRET?.trim() ||
-    process.env.SUPABASE_SECRET_KEY?.trim() ||
-    process.env.SUPABASE_SERVICE_ROLE_KEY?.trim() ||
-    process.env.ADMIN_BOOTSTRAP_KEY?.trim() ||
+    cleanEnvString(process.env.CLIENT_ACTIVATION_SECRET) ||
+    cleanEnvString(process.env.SUPABASE_SECRET_KEY) ||
+    cleanEnvString(process.env.SUPABASE_SERVICE_ROLE_KEY) ||
+    cleanEnvString(process.env.SUPABASE_SERVICE_KEY) ||
+    cleanEnvString(process.env.SUPABASE_SERVICE_ROLE) ||
+    cleanEnvString(process.env.ADMIN_BOOTSTRAP_KEY) ||
     (!isProduction ? DEV_EPHEMERAL_INVITE_SECRET : '');
 
   if (!baseSecret) {
@@ -176,8 +196,10 @@ export interface SupabaseConfigStatus {
 
 export function extractProjectRef(url: string): string | null {
   if (!url) return null;
+  const clean = cleanUrlString(url);
+  if (!clean) return null;
   try {
-    const hostname = new URL(url).hostname;
+    const hostname = new URL(clean).hostname;
     const firstPart = hostname.split('.')[0];
     return firstPart || null;
   } catch {
@@ -195,11 +217,30 @@ export function resolveSupabaseConfig(
   status: SupabaseConfigStatus;
 } {
   const isProd = prodOverride ?? (env.NODE_ENV === 'production' || Boolean(env.VERCEL));
-  const configuredServerUrl = env.SUPABASE_URL?.trim() || '';
-  const fallbackDevUrl = !isProd ? (env.VITE_SUPABASE_URL?.trim() || '') : '';
+  const configuredServerUrl = cleanUrlString(env.SUPABASE_URL);
+  const fallbackDevUrl = !isProd ? cleanUrlString(env.VITE_SUPABASE_URL) : '';
   const supabaseUrl = configuredServerUrl || fallbackDevUrl;
-  const supabaseServiceKey = env.SUPABASE_SECRET_KEY?.trim() || env.SUPABASE_SERVICE_ROLE_KEY?.trim() || undefined;
-  const supabaseAnonKey = env.VITE_SUPABASE_PUBLISHABLE_KEY?.trim() || env.VITE_SUPABASE_ANON_KEY?.trim() || undefined;
+
+  const rawKey = cleanEnvString(env.SUPABASE_KEY);
+  const isAnonRawKey = rawKey.startsWith('sb_publishable_') || rawKey.toLowerCase().includes('anon');
+
+  const supabaseServiceKey =
+    cleanEnvString(env.SUPABASE_SECRET_KEY) ||
+    cleanEnvString(env.SUPABASE_SERVICE_ROLE_KEY) ||
+    cleanEnvString(env.SUPABASE_SERVICE_KEY) ||
+    cleanEnvString(env.SUPABASE_SERVICE_ROLE) ||
+    cleanEnvString(env.SUPABASE_SECRET) ||
+    (!isAnonRawKey && rawKey ? rawKey : undefined) ||
+    undefined;
+
+  const supabaseAnonKey =
+    cleanEnvString(env.VITE_SUPABASE_PUBLISHABLE_KEY) ||
+    cleanEnvString(env.VITE_SUPABASE_ANON_KEY) ||
+    cleanEnvString(env.SUPABASE_ANON_KEY) ||
+    cleanEnvString(env.SUPABASE_PUBLISHABLE_KEY) ||
+    (isAnonRawKey && rawKey ? rawKey : undefined) ||
+    undefined;
+
   const projectRef = extractProjectRef(supabaseUrl);
 
   let configError: string | null = null;
@@ -228,38 +269,64 @@ export function resolveSupabaseConfig(
   };
 }
 
-const resolvedConfig = resolveSupabaseConfig();
-export const isSupabaseConfigured = resolvedConfig.status.isConfigured;
+let resolvedConfig = resolveSupabaseConfig();
+export let isSupabaseConfigured = resolvedConfig.status.isConfigured;
 
 let supabaseAdmin: SupabaseClient | null = null;
 let supabasePublic: SupabaseClient | null = null;
+let isTestMockAdminSet = false;
 
-if (resolvedConfig.status.isConfigured && resolvedConfig.supabaseServiceKey) {
-  try {
-    supabaseAdmin = createClient(resolvedConfig.supabaseUrl, resolvedConfig.supabaseServiceKey, {
-      auth: {
-        persistSession: false,
-        autoRefreshToken: false
-      }
-    });
-
-    if (resolvedConfig.supabaseAnonKey) {
-      supabasePublic = createClient(resolvedConfig.supabaseUrl, resolvedConfig.supabaseAnonKey, {
-        auth: {
-          persistSession: false,
-          autoRefreshToken: false
-        }
-      });
-    }
-
-    console.log(
-      `[R3 Supabase] Initialized server client for project ${resolvedConfig.status.projectRef}.`
-    );
-  } catch (err: any) {
-    console.error('[R3 Supabase] Initialization error:', err.message);
-    supabaseAdmin = null;
+export function ensureSupabaseClients(): {
+  admin: SupabaseClient | null;
+  public: SupabaseClient | null;
+  config: ReturnType<typeof resolveSupabaseConfig>;
+} {
+  if (isTestMockAdminSet) {
+    return { admin: supabaseAdmin, public: supabasePublic, config: resolvedConfig };
   }
-} else {
+
+  if (supabaseAdmin && resolvedConfig.status.isConfigured) {
+    return { admin: supabaseAdmin, public: supabasePublic, config: resolvedConfig };
+  }
+
+  const currentConfig = resolveSupabaseConfig(process.env);
+  resolvedConfig = currentConfig;
+  isSupabaseConfigured = currentConfig.status.isConfigured;
+
+  if (currentConfig.status.isConfigured && currentConfig.supabaseServiceKey) {
+    try {
+      if (!supabaseAdmin) {
+        supabaseAdmin = createClient(currentConfig.supabaseUrl, currentConfig.supabaseServiceKey, {
+          auth: {
+            persistSession: false,
+            autoRefreshToken: false
+          }
+        });
+        console.log(
+          `[R3 Supabase] Initialized server client for project ${currentConfig.status.projectRef}.`
+        );
+      }
+      if (!supabasePublic && currentConfig.supabaseAnonKey) {
+        supabasePublic = createClient(currentConfig.supabaseUrl, currentConfig.supabaseAnonKey, {
+          auth: {
+            persistSession: false,
+            autoRefreshToken: false
+          }
+        });
+      }
+    } catch (err: any) {
+      console.error('[R3 Supabase] Client initialization error:', err.message);
+      supabaseAdmin = null;
+    }
+  }
+
+  return { admin: supabaseAdmin, public: supabasePublic, config: currentConfig };
+}
+
+// Initial bootstrap attempt
+ensureSupabaseClients();
+
+if (!supabaseAdmin) {
   if (isProduction) {
     console.error(`[R3 Supabase FATAL] ${resolvedConfig.status.configError}`);
   } else if (resolvedConfig.supabaseUrl && !resolvedConfig.supabaseServiceKey) {
@@ -271,7 +338,24 @@ if (resolvedConfig.status.isConfigured && resolvedConfig.supabaseServiceKey) {
   }
 }
 
+export function getSupabaseAdmin(): SupabaseClient | null {
+  if (!supabaseAdmin && !isTestMockAdminSet) {
+    ensureSupabaseClients();
+  }
+  return supabaseAdmin;
+}
+
+export function getSupabasePublic(): SupabaseClient | null {
+  if (!supabasePublic && !isTestMockAdminSet) {
+    ensureSupabaseClients();
+  }
+  return supabasePublic;
+}
+
 export function getSupabaseConfigStatus(): SupabaseConfigStatus {
+  if (!supabaseAdmin && !isTestMockAdminSet) {
+    ensureSupabaseClients();
+  }
   return {
     ...resolvedConfig.status,
     isConfigured: Boolean(supabaseAdmin)
@@ -279,9 +363,10 @@ export function getSupabaseConfigStatus(): SupabaseConfigStatus {
 }
 
 export function assertSupabaseInProduction(): void {
-  if (isProduction && !supabaseAdmin) {
+  const admin = getSupabaseAdmin();
+  if (isProduction && !admin) {
     throw new Error(
-      resolvedConfig.status.configError ||
+      getSupabaseConfigStatus().configError ||
         'Server-side Supabase client is not configured in production.'
     );
   }
@@ -295,11 +380,12 @@ export async function signInWithSupabasePassword(
   email: string,
   password: string
 ): Promise<{ data: any; error: any } | null> {
-  if (supabasePublic) {
-    return supabasePublic.auth.signInWithPassword({ email, password });
+  const { admin, public: pubClient, config } = ensureSupabaseClients();
+  if (pubClient) {
+    return pubClient.auth.signInWithPassword({ email, password });
   }
-  if (resolvedConfig.supabaseUrl && resolvedConfig.supabaseServiceKey) {
-    const authClient = createClient(resolvedConfig.supabaseUrl, resolvedConfig.supabaseServiceKey, {
+  if (config.supabaseUrl && config.supabaseServiceKey) {
+    const authClient = createClient(config.supabaseUrl, config.supabaseServiceKey, {
       auth: {
         persistSession: false,
         autoRefreshToken: false
@@ -307,8 +393,8 @@ export async function signInWithSupabasePassword(
     });
     return authClient.auth.signInWithPassword({ email, password });
   }
-  if (!isProduction && process.env.NODE_ENV === 'test' && (supabaseAdmin as any)?.auth?.signInWithPassword) {
-    return (supabaseAdmin as any).auth.signInWithPassword({ email, password });
+  if (!isProduction && process.env.NODE_ENV === 'test' && (admin as any)?.auth?.signInWithPassword) {
+    return (admin as any).auth.signInWithPassword({ email, password });
   }
   return null;
 }
@@ -321,6 +407,7 @@ export function setSupabaseAdminForTesting(client: SupabaseClient | null): void 
     throw new Error('setSupabaseAdminForTesting is restricted to automated test execution.');
   }
   supabaseAdmin = client;
+  isTestMockAdminSet = client !== null;
 }
 
 export { supabaseAdmin, supabasePublic };

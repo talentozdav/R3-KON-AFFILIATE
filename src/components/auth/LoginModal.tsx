@@ -223,8 +223,21 @@ export const LoginModal: React.FC<LoginModalProps> = ({ isOpen, onClose, onSucce
         </div>
 
         {errorMsg && (
-          <div className="mb-4 p-3 bg-red-50 border border-red-200 text-xs text-red-800 font-light">
-            {errorMsg}
+          <div className="mb-4 p-3 bg-red-50 border border-red-200 text-xs text-red-800 font-light space-y-2">
+            <p className="font-medium text-red-900">{errorMsg}</p>
+            {errorMsg.toLowerCase().includes('not configured in production') && (
+              <div className="mt-2 pt-2 border-t border-red-200 text-[11px] text-stone-700 leading-relaxed font-sans bg-white/80 p-2.5 rounded-xs">
+                <p className="font-semibold text-stone-900 mb-1">Production Supabase Credentials Required:</p>
+                <p>Server-side Supabase environment variables must be configured in Vercel:</p>
+                <ul className="list-disc list-inside mt-1 space-y-0.5 font-mono text-[10px] text-stone-800">
+                  <li>SUPABASE_URL = https://mxzjanjdwnhonqensnsw.supabase.co</li>
+                  <li>SUPABASE_SECRET_KEY = [Supabase secret/service_role key]</li>
+                </ul>
+                <p className="mt-1.5 text-stone-600">
+                  Add these in <span className="font-semibold text-stone-800">Vercel &rarr; Project Settings &rarr; Environment Variables</span> (ensure <strong>Production</strong> is checked), then redeploy.
+                </p>
+              </div>
+            )}
           </div>
         )}
 
