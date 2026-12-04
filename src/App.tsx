@@ -79,11 +79,24 @@ function AppContent() {
 
   const handleOpenPortal = () => {
     const roles = user?.roles || (user?.role ? [user.role] : []);
+    const administrativeRoles = ['super_admin', 'affiliate_manager', 'finance_manager', 'compliance_officer'];
+    const hasAdministrativeAccess = roles.some(role => administrativeRoles.includes(role));
+
+    // Staff accounts must always enter the protected administration console,
+    // even when the same account also has client or affiliate memberships.
+    if (hasAdministrativeAccess) {
+      setActivePortalRole(null);
+      setPortalChoiceOpen(false);
+      setIsPortalOpen(true);
+      return;
+    }
+
     if (roles.includes('client') && roles.includes('affiliate')) {
       setPortalChoiceOpen(true);
       return;
     }
-    setActivePortalRole(user?.role === 'affiliate' ? 'affiliate' : 'client');
+
+    setActivePortalRole(roles.includes('affiliate') ? 'affiliate' : 'client');
     setIsPortalOpen(true);
   };
 
@@ -116,7 +129,7 @@ function AppContent() {
           onApplyClick={scrollToApply}
           onLoginClick={() => {
             if (isAuthenticated) {
-              setIsPortalOpen(true);
+              handleOpenPortal();
             } else {
               setIsLoginOpen(true);
             }
@@ -146,7 +159,7 @@ function AppContent() {
         onOpenPrivacy={() => setLegalModalType('privacy')}
         onOpenLogin={() => {
           if (isAuthenticated) {
-            setIsPortalOpen(true);
+            handleOpenPortal();
           } else {
             setIsLoginOpen(true);
           }
@@ -195,13 +208,22 @@ function AppContent() {
 
       {/* Private Portals */}
       {isPortalOpen && isAuthenticated && user && (
-        (activePortalRole || user.role) === 'affiliate' ? (
-          <AffiliatePortal onClose={() => setIsPortalOpen(false)} />
-        ) : (activePortalRole || user.role) === 'client' ? (
-          <ClientPortal onClose={() => setIsPortalOpen(false)} />
-        ) : (
-          <AdminPortal onClose={() => setIsPortalOpen(false)} />
-        )
+        (() => {
+          const roles = user.roles || [user.role];
+          const administrativeRoles = ['super_admin', 'affiliate_manager', 'finance_manager', 'compliance_officer'];
+          const hasAdministrativeAccess = roles.some(role => administrativeRoles.includes(role));
+          const selectedPortal = activePortalRole || (
+            hasAdministrativeAccess ? 'admin' : roles.includes('affiliate') ? 'affiliate' : 'client'
+          );
+
+          return selectedPortal === 'admin' ? (
+            <AdminPortal onClose={() => setIsPortalOpen(false)} />
+          ) : selectedPortal === 'affiliate' ? (
+            <AffiliatePortal onClose={() => setIsPortalOpen(false)} />
+          ) : (
+            <ClientPortal onClose={() => setIsPortalOpen(false)} />
+          );
+        })()
       )}
 
       {/* Modals and portal render clean with no demo switchers */}
