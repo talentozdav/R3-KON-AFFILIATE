@@ -99,7 +99,8 @@ export async function getAffiliateKycQueue() {
   const rows=[];
   for(const app of apps||[]) {
     const dossier=await ensureAffiliateDossier(app);
-    rows.push(mapRow({...dossier,reference_number:app.reference_number}));
+    const {data:docs}=await supabaseAdmin.from('affiliate_kyc_documents').select('id,document_type,original_filename,mime_type,file_size_bytes,upload_status,uploaded_at').eq('verification_id',dossier.id).eq('upload_status','uploaded').order('uploaded_at',{ascending:false});
+    rows.push({...mapRow({...dossier,reference_number:app.reference_number}),documents:docs||[]});
   }
   return rows;
 }
@@ -131,6 +132,9 @@ export async function submitAffiliateKyc(user:{id:string;email:string}, body:any
   const {app,dossier}=await resolveAffiliate(user);
   if(!dossier.kyc_invitation_sent_at) fail('KYC has not yet been requested by R3 Compliance.',403);
   if(!['not_started','action_required'].includes(dossier.verification_status)) fail('This KYC dossier is not editable.',409);
+  const {data:identityDocs,error:docsError}=await supabaseAdmin!.from('affiliate_kyc_documents').select('id').eq('verification_id',dossier.id).eq('upload_status','uploaded').eq('document_type','passport').limit(1);
+  if(docsError) throw new Error(docsError.message);
+  if(!identityDocs?.length) fail('Upload a government identity document before submitting your KYC.',400);
   const fullName=String(body.legalFullName||'').trim();
   const country=String(body.country||app.country||'').trim();
   const idType=String(body.governmentIdType||'').trim();
@@ -191,4 +195,14 @@ export async function decideAffiliateKyc(id:string,decision:'approve'|'reject'|'
   if(updateError||!updated) throw new Error(updateError?.message||'Unable to record compliance decision.');
   await addHistory(id,row.verification_status,status,decision,{id:actor.id,email:actor.email,role:actor.role},message);
   return mapRow(updated);
+}
+
+export async function createAffiliateKycDocumentSignedUrl(docId:string) {
+  if(!supabaseAdmin){assertSupabaseInProduction();fail('KYC storage unavailable',503);}
+  const {data:doc,error}=await supabaseAdmin.from('affiliate_kyc_documents').select('*').eq('id',docId).eq('upload_status','uploaded').maybeSingle();
+  if(error) throw new Error(error.message);
+  if(!doc) fail('Affiliate KYC document not found.',404);
+  const {data,error:signError}=await supabaseAdmin.storage.from(BUCKET).createSignedUrl(doc.storage_path,120);
+  if(signError||!data?.signedUrl) throw new Error(signError?.message||'Unable to sign document URL.');
+  return {signedUrl:data.signedUrl,expiresInSeconds:120,mimeType:doc.mime_type,originalFilename:doc.original_filename};
 }
