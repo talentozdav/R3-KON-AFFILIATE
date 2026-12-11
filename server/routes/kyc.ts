@@ -1,5 +1,6 @@
 import { Router, Request, Response } from 'express';
 import { AuthenticatedRequest, requireAuth, requireRoles } from '../middleware/auth.js';
+import { getAffiliateKycStatus, getAffiliateKycQueue, requestAffiliateKyc, submitAffiliateKyc, uploadAffiliateKycDocument, decideAffiliateKyc } from '../services/affiliate-kyc.js';
 import {
   getClientOwnKycState,
   saveClientKycDraft,
@@ -327,4 +328,35 @@ kycRouter.get('/secure-preview/:docId', (req: Request, res: Response) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Content-Security-Policy', "default-src 'none'");
   return res.send(blob.buffer);
+});
+
+
+// =============================================================================
+// AFFILIATE PARTNERSHIP KYC — separate dossier relationship and applicant flow
+// =============================================================================
+kycRouter.get('/affiliate/status', requireAuth, requireRoles('affiliate'), async (req: AuthenticatedRequest, res: Response) => {
+  try { return res.json({success:true,...await getAffiliateKycStatus(req.user!)}); }
+  catch(err:any) { return res.status(err.status||500).json({error:'Unable to load affiliate KYC',message:err.message}); }
+});
+kycRouter.post('/affiliate/submit', requireAuth, requireRoles('affiliate'), async (req: AuthenticatedRequest, res: Response) => {
+  try { return res.json({success:true,verification:await submitAffiliateKyc(req.user!,req.body||{})}); }
+  catch(err:any) { return res.status(err.status||500).json({error:'Unable to submit affiliate KYC',message:err.message}); }
+});
+kycRouter.post('/affiliate/documents', requireAuth, requireRoles('affiliate'), async (req: AuthenticatedRequest, res: Response) => {
+  try { return res.status(201).json({success:true,document:await uploadAffiliateKycDocument(req.user!,req.body||{})}); }
+  catch(err:any) { return res.status(err.status||500).json({error:'Unable to upload affiliate KYC document',message:err.message}); }
+});
+kycRouter.get('/admin/affiliate-submissions', requireAuth, requireRoles('compliance_officer','super_admin'), async (_req: AuthenticatedRequest,res: Response) => {
+  try { return res.json({success:true,submissions:await getAffiliateKycQueue()}); }
+  catch(err:any) { return res.status(500).json({error:'Unable to load affiliate KYC queue',message:err.message}); }
+});
+kycRouter.post('/admin/affiliate-applications/:applicationId/request', requireAuth, requireRoles('compliance_officer','super_admin'), async (req: AuthenticatedRequest,res: Response) => {
+  try { return res.json({success:true,...await requestAffiliateKyc(req.params.applicationId,{id:req.user!.id,email:req.user!.email,role:req.user!.role})}); }
+  catch(err:any) { return res.status(err.status||500).json({error:'Unable to request affiliate KYC',message:err.message}); }
+});
+kycRouter.post('/admin/affiliate-submissions/:id/decision', requireAuth, requireRoles('compliance_officer','super_admin'), async (req: AuthenticatedRequest,res: Response) => {
+  const {decision,applicantMessage,internalNotes}=req.body||{};
+  if(!['approve','reject','request_info'].includes(decision)) return res.status(400).json({error:'Invalid compliance decision'});
+  try { return res.json({success:true,submission:await decideAffiliateKyc(req.params.id,decision,applicantMessage,internalNotes,{id:req.user!.id,email:req.user!.email,role:req.user!.role})}); }
+  catch(err:any) { return res.status(err.status||500).json({error:'Unable to record affiliate KYC decision',message:err.message}); }
 });
