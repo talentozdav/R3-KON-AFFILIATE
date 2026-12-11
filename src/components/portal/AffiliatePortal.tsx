@@ -1,3 +1,4 @@
+import { AffiliateKycSection } from './AffiliateKycSection';
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { api } from '../../lib/api';
@@ -31,7 +32,7 @@ export const AffiliatePortal: React.FC<AffiliatePortalProps> = ({ onClose }) => 
   const [data, setData] = useState<AffiliateDashboardData | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<'overview' | 'links' | 'leads' | 'conversions' | 'commissions' | 'payouts' | 'submit_lead'>('overview');
+  const [activeTab, setActiveTab] = useState<'overview' | 'links' | 'leads' | 'conversions' | 'commissions' | 'payouts' | 'submit_lead' | 'kyc'>('overview');
   const [copiedLink, setCopiedLink] = useState(false);
 
   // New Lead Submission Form state
@@ -182,7 +183,8 @@ export const AffiliatePortal: React.FC<AffiliatePortalProps> = ({ onClose }) => 
             { id: 'conversions', label: `Conversions (${data?.conversions.length ?? 0})` },
             { id: 'commissions', label: `Commission Ledger (${data?.commissions.length ?? 0})` },
             { id: 'payouts', label: `Payout History (${data?.payouts.length ?? 0})` },
-            { id: 'submit_lead', label: '+ Register Lead' }
+            { id: 'submit_lead', label: '+ Register Lead' },
+            { id: 'kyc', label: 'Identity Verification' }
           ].map((tab) => (
             <button
               key={tab.id}
@@ -372,6 +374,8 @@ export const AffiliatePortal: React.FC<AffiliatePortalProps> = ({ onClose }) => 
                   </div>
                 </div>
               )}
+
+              {activeTab === 'kyc' && <AffiliateKycSection />}
 
               {/* TAB 2: REFERRAL LINKS */}
               {activeTab === 'links' && (
