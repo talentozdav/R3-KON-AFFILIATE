@@ -59,8 +59,10 @@ interface AdminPortalProps {
 
 export const AdminPortal: React.FC<AdminPortalProps> = ({ onClose }) => {
   const { user, logout } = useAuth();
-  const canAccessKyc = user?.role === 'super_admin' || user?.role === 'compliance_officer';
-  const isComplianceOnly = user?.role === 'compliance_officer';
+  const effectiveRoles = Array.from(new Set([...(user?.roles || []), ...(user?.role ? [user.role] : [])]));
+  const effectiveRole = ['super_admin', 'affiliate_manager', 'finance_manager', 'compliance_officer'].find(role => effectiveRoles.includes(role)) || user?.role;
+  const canAccessKyc = effectiveRoles.includes('super_admin') || effectiveRoles.includes('compliance_officer');
+  const isComplianceOnly = effectiveRole === 'compliance_officer';
   const [activeTab, setActiveTab] = useState<'overview' | 'applications' | 'affiliates' | 'conversions' | 'commissions' | 'rules' | 'payouts' | 'audit' | 'client_crm' | 'kyc_compliance'>(
     isComplianceOnly ? 'kyc_compliance' : 'overview'
   );
@@ -140,8 +142,8 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ onClose }) => {
     setIsLoading(true);
     setAdminError(null);
     try {
-      const canAffiliateOps = user?.role === 'super_admin' || user?.role === 'affiliate_manager' || user?.role === 'finance_manager';
-      const canClientCrm = user?.role === 'super_admin' || user?.role === 'affiliate_manager';
+      const canAffiliateOps = effectiveRoles.includes('super_admin') || effectiveRoles.includes('affiliate_manager') || effectiveRoles.includes('finance_manager');
+      const canClientCrm = effectiveRoles.includes('super_admin') || effectiveRoles.includes('affiliate_manager');
 
       const settled = await Promise.allSettled([
         api.getAdminOverview(),
