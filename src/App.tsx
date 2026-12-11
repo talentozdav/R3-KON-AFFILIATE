@@ -22,6 +22,10 @@ import { ClientPortal } from './components/portal/ClientPortal';
 import { AdminPortal } from './components/admin/AdminPortal';
 import { api } from './lib/api';
 
+function getEffectiveUserRoles(user: { role?: string; roles?: string[] } | null) {
+  return Array.from(new Set([...(user?.roles || []), ...(user?.role ? [user.role] : [])]));
+}
+
 function AppContent() {
   const { user, isAuthenticated } = useAuth();
 
@@ -78,7 +82,7 @@ function AppContent() {
   }, [isAuthenticated]);
 
   const handleOpenPortal = () => {
-    const roles = user?.roles || (user?.role ? [user.role] : []);
+    const roles = getEffectiveUserRoles(user);
     const administrativeRoles = ['super_admin', 'affiliate_manager', 'finance_manager', 'compliance_officer'];
     const hasAdministrativeAccess = roles.some(role => administrativeRoles.includes(role));
 
@@ -209,7 +213,7 @@ function AppContent() {
       {/* Private Portals */}
       {isPortalOpen && isAuthenticated && user && (
         (() => {
-          const roles = user.roles || [user.role];
+          const roles = getEffectiveUserRoles(user);
           const administrativeRoles = ['super_admin', 'affiliate_manager', 'finance_manager', 'compliance_officer'];
           const hasAdministrativeAccess = roles.some(role => administrativeRoles.includes(role));
           const selectedPortal = activePortalRole || (
