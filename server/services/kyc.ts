@@ -1429,7 +1429,7 @@ export async function requestClientKycVerification(params: {
   }
 
   const now = new Date().toISOString();
-  const expiresAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
+  const expiresAt: string | null = null;
   const origin = resolveAppOrigin({ headers: params.reqHeaders });
   const verificationUrl = `${origin}/client-portal?section=identity_verification&ref=${encodeURIComponent(registration.referenceNumber)}`;
 
@@ -1493,7 +1493,7 @@ export async function requestClientKycVerification(params: {
     actorEmail: params.actor.email,
     actorRole: params.actor.role,
     clientMessage: 'R3 Compliance requested identity verification. The client dashboard task is now available.'
-  });
+  }).catch(err => console.warn('[KYC] Invitation history logging failed:', err?.message || err));
 
   await recordAuditLog(
     params.actor.email,
