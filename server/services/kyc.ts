@@ -1465,7 +1465,7 @@ export async function requestClientKycVerification(params: {
     fullName: registration.fullName,
     referenceNumber: registration.referenceNumber,
     verificationUrl,
-    requiresActivation: !registration.accountActivatedAt
+    requiresActivation: false
   });
 
   if (!emailResult.success) {
