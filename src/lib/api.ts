@@ -593,6 +593,12 @@ export const api = {
   },
 
   // Client Identity Verification (KYC) - Compliance Officer & Super Admin
+  async requestAdminClientKyc(registrationId: string): Promise<{ success: boolean; message: string; emailSent: boolean }> {
+    return request(`/api/kyc/admin/registrations/${encodeURIComponent(registrationId)}/request`, {
+      method: 'POST'
+    });
+  },
+
   async getAdminKycSubmissions(): Promise<{
     success: boolean;
     overview: ComplianceKycOverview;
