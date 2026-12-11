@@ -704,3 +704,31 @@ export async function sendClientKycRejected(params: {
   });
 }
 
+
+
+/** Event: Affiliate KYC request (separate from account activation). */
+export async function sendAffiliateKycInvitation(params: {
+  email: string;
+  fullName: string;
+  referenceNumber: string;
+  verificationUrl: string;
+}): Promise<SendEmailResult> {
+  const safeName = escapeHtml(params.fullName);
+  const safeRef = escapeHtml(params.referenceNumber);
+  const safeUrl = escapeHtml(params.verificationUrl);
+  const html = `
+    <div style="font-family:Arial,sans-serif;background:#FAF9F6;padding:32px 16px;color:#0A192F;">
+      <div style="max-width:600px;margin:0 auto;background:#fff;border:1px solid #E2DDD3;padding:32px;">
+        <h2 style="font-family:Georgia,serif;">R3 CONTINGENCIES</h2>
+        <h3>Affiliate Identity Verification Required</h3>
+        <p>Dear ${safeName},</p>
+        <p>Your affiliate partnership application (${safeRef}) has been approved. To complete compliance onboarding, please submit your identity verification and supporting documents.</p>
+        <p>This request is separate from your affiliate account activation. Sign in to your Affiliate Partner Dashboard to complete KYC.</p>
+        <div style="text-align:center;margin:28px 0;">
+          <a href="${safeUrl}" style="display:inline-block;background:#0A192F;color:#FAF9F6;padding:14px 26px;text-decoration:none;font-weight:600;">Open Affiliate KYC</a>
+        </div>
+        <p style="font-size:12px;color:#64748b;">If you have questions, contact services@r3-konaffiliate.online.</p>
+      </div>
+    </div>`;
+  return dispatchEmail({to:params.email,subject:`R3 Affiliate Partnership — KYC Required [${params.referenceNumber}]`,html});
+}
