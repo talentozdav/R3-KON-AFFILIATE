@@ -774,7 +774,7 @@ export const AffiliatePortal: React.FC<AffiliatePortalProps> = ({ onClose }) => 
                           type="text"
                           value={leadClient}
                           onChange={(e) => setLeadClient(e.target.value)}
-                          placeholder="e.g. Family Office (Zurich) or Corporate Trust (Lagos)"
+                          placeholder="e.g. Family Office (Zurich) or Corporate Trust (London)"
                           required
                           className="w-full text-xs px-3.5 py-2.5 border border-stone-300 focus:outline-hidden focus:border-[#0A192F] bg-white transition-colors"
                         />

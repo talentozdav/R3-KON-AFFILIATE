@@ -49,7 +49,7 @@ import {
   createAffiliateActivationToken
 } from '../supabase.js';
 import { sendClientAccountInvitation, sendAffiliateApprovalActivation, sendAffiliateApplicationStatusUpdate, sendConversionRecordedNotice, sendPayoutConfirmation } from '../services/mailer.js';
-import { triggerPostApprovalKycWorkflow } from '../services/kyc.js';
+
 
 export const adminRouter = Router();
 
@@ -351,39 +351,38 @@ adminRouter.post('/client-registrations/:id/status', requireRoles('super_admin',
 
     let accountActivationEmailSent: boolean | undefined;
     let accountActivationEmailError: string | undefined;
-    let kycVerification: {
-      verificationId: string;
-      verificationStatus: string;
-      invitationSent: boolean;
-    } | undefined;
 
-    if (status === 'APPROVED') {
-      // One combined post-approval email handles activation and the KYC invitation.
-      // This prevents duplicate activation emails and gives the client one signed entry point.
-      const kycResult = await triggerPostApprovalKycWorkflow({
-        registration: { ...existingReg, status: 'APPROVED' },
-        actor: { id: req.user!.id, email: req.user!.email, role: req.user!.role },
-        reqHeaders: req.headers,
-        ipAddress: req.ip
+    if (status === 'APPROVED' && !existingReg.accountActivatedAt && existingReg.invitationStatus !== 'accepted') {
+      const origin = resolveAppOrigin(req);
+      const activationToken = createClientActivationToken({
+        registrationId: existingReg.id,
+        referenceNumber: existingReg.referenceNumber,
+        email: existingReg.email
       });
-      accountActivationEmailSent = kycResult.emailSent;
-      accountActivationEmailError = kycResult.emailError;
-      kycVerification = {
-        verificationId: kycResult.verificationId,
-        verificationStatus: kycResult.verificationStatus,
-        invitationSent: kycResult.emailSent
-      };
+      const invitationUrl = `${origin}/client-portal?mode=activate&ref=${encodeURIComponent(existingReg.referenceNumber)}&email=${encodeURIComponent(existingReg.email)}&token=${encodeURIComponent(activationToken)}`;
+      const emailResult = await sendClientAccountInvitation({
+        email: existingReg.email,
+        fullName: existingReg.fullName,
+        invitationUrl,
+        referenceNumber: existingReg.referenceNumber
+      });
+      accountActivationEmailSent = emailResult.success;
+      accountActivationEmailError = emailResult.error;
+      await updateClientRegistrationInvitation(
+        existingReg.id,
+        emailResult.success ? 'sent' : 'failed',
+        emailResult.error
+      );
     }
 
     res.json({
       success: true,
       message:
         status === 'APPROVED'
-          ? `Registration approved. Account activation email ${accountActivationEmailSent ? 'sent' : 'could not be sent'}; KYC invitation ${kycVerification?.invitationSent ? 'sent' : 'not confirmed'}.`
+          ? `Registration approved. Account activation email ${accountActivationEmailSent === undefined ? 'not required' : accountActivationEmailSent ? 'sent' : 'could not be sent'}. KYC will appear in KYC Management for a separate compliance request.`
           : `Registration status updated to ${status}.`,
       accountActivationEmailSent,
-      accountActivationEmailError,
-      kycVerification
+      accountActivationEmailError
     });
   } catch (err: any) {
     res.status(500).json({ error: 'Failed to update registration status', message: err.message });

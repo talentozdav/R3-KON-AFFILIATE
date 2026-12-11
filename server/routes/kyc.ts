@@ -8,6 +8,7 @@ import {
   uploadClientKycDocumentDirect,
   submitClientKycVerification,
   getComplianceKycOverviewAndList,
+  requestClientKycVerification,
   getComplianceKycSubmissionDetail,
   generateSignedDocumentViewUrl,
   decideClientKycVerification,
@@ -175,6 +176,32 @@ kycRouter.post('/submit', requireAuth, requireRoles('client', 'super_admin'), as
 // COMPLIANCE ADMIN ENDPOINTS (Strictly compliance_officer & super_admin ONLY)
 // Affiliates, affiliate_manager, finance_manager, and client roles are denied.
 // ==============================================================================
+
+kycRouter.post(
+  '/admin/registrations/:registrationId/request',
+  requireAuth,
+  requireRoles('compliance_officer', 'super_admin'),
+  async (req: AuthenticatedRequest, res: Response) => {
+    try {
+      const result = await requestClientKycVerification({
+        registrationId: req.params.registrationId,
+        actor: req.user!,
+        reqHeaders: req.headers,
+        ipAddress: req.ip
+      });
+      return res.json({
+        success: true,
+        message: 'KYC verification request sent successfully.',
+        ...result
+      });
+    } catch (err: any) {
+      return res.status(err.status || 500).json({
+        error: 'Unable to Request KYC Verification',
+        message: err.message
+      });
+    }
+  }
+);
 
 kycRouter.get(
   '/admin/overview',

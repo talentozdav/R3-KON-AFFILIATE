@@ -268,23 +268,25 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({ onClose, initialTab 
                 <div className="p-4 bg-[#0A192F] text-[#FAF9F6] border border-[#1A2E4C] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                   <div className="text-xs">
                     <span className="font-mono text-[10px] uppercase tracking-widest text-[#D4AF37] block mb-0.5">
-                      Identity Verification Required
+                      {kycState.kycInvitationSentAt ? 'KYC Verification Requested' : 'KYC Request Pending'}
                     </span>
                     <span className="font-light text-stone-200">
-                      {kycState.verificationStatus === 'action_required'
+                      {!kycState.kycInvitationSentAt
+                        ? 'Your registration is approved. R3 Compliance has not yet requested KYC. A verification task and email will appear here when the team sends the request.'
+                        : kycState.verificationStatus === 'action_required'
                         ? 'R3 Compliance has requested additional verification details.'
                         : kycState.verificationStatus === 'under_review' || kycState.verificationStatus === 'submitted'
                         ? 'Your identity verification dossier is currently under compliance review.'
                         : kycState.verificationStatus === 'rejected'
                         ? 'Identity verification was not approved. Open the Identity Verification dossier for details.'
-                        : 'Your registration is approved. Please complete identity verification (KYC) to unlock full compliance clearance.'}
+                        : 'R3 Compliance has requested your identity verification. Please complete the task to proceed.'}
                     </span>
                   </div>
                   <button
                     onClick={() => setActiveTab('identity_verification')}
                     className="px-4 py-2 bg-[#D4AF37] hover:bg-[#c29e2f] text-[#0A192F] text-[11px] font-semibold uppercase tracking-wider shrink-0 cursor-pointer"
                   >
-                    Open Verification Portal
+                    {kycState.kycInvitationSentAt ? 'Open Verification Portal' : 'View KYC Status'}
                   </button>
                 </div>
               )}

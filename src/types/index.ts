@@ -343,6 +343,7 @@ export interface ClientKycStateResponse {
   registrationApproved: boolean;
   verificationStatus: KycStatus;
   canStartVerification: boolean;
+  kycInvitationSentAt?: string | null;
   isUnitedStates: boolean;
   verification: ClientKycVerificationDetails | null;
   documents: KycDocumentMetadata[];

@@ -72,7 +72,7 @@ export const Overview: React.FC = () => {
               </div>
               <h4 className="font-serif text-lg text-[#0A192F] font-normal mb-2">Worldwide Participation</h4>
               <p className="text-xs text-stone-600 leading-relaxed font-light">
-                Open to clients and affiliate partners from every country—across Africa, Europe, the Americas, the Middle East, and Asia-Pacific—subject to standard compliance screening.
+                Open to clients and affiliate partners worldwide, subject to applicable compliance screening.
               </p>
             </div>
 

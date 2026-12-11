@@ -326,7 +326,7 @@ export const ClientKycVerification: React.FC<ClientKycVerificationProps> = ({
               Client Identity Verification Dossier
             </h3>
             <p className="text-xs text-stone-600 font-light mt-1 max-w-2xl">
-              To maintain regulatory standing across international and US engagements, R3 requires identity verification following registration approval. All uploaded files are stored privately and never exposed publicly.
+              To maintain regulatory standing across international and US engagements, R3 may request identity verification after registration approval. The verification form becomes available only after an authorised Compliance Officer sends a request. All uploaded files are stored privately and never exposed publicly.
             </p>
           </div>
 
@@ -391,7 +391,25 @@ export const ClientKycVerification: React.FC<ClientKycVerificationProps> = ({
               Identity Verification Locked Until Registration Approval
             </strong>
             <p className="font-light leading-relaxed">
-              Your client registration application is currently <strong className="font-medium">{kycState.registrationStatus}</strong>. In accordance with R3 security policy, identity documents and tax identifiers are never collected prior to administrative approval. You will receive an email invitation from <span className="font-mono">services@r3-konaffiliate.online</span> once approved.
+              Your client registration application is currently <strong className="font-medium">{kycState.registrationStatus}</strong>. In accordance with R3 security policy, identity documents and tax identifiers are never collected prior to administrative approval. After approval, R3 Compliance will send a separate KYC request. The task will appear on your dashboard and you will receive an email.
+            </p>
+          </div>
+        </div>
+      )}
+
+      {/* KYC is deliberately unavailable until Compliance explicitly requests it. */}
+      {isApproved && !kycState.kycInvitationSentAt && (
+        <div className="p-5 bg-blue-50 border border-blue-200 text-blue-950 text-xs flex items-start gap-3">
+          <Clock className="w-5 h-5 text-blue-700 shrink-0 mt-0.5" />
+          <div>
+            <strong className="uppercase tracking-wider font-mono text-[11px] block mb-1">
+              KYC Verification Not Yet Requested
+            </strong>
+            <p className="font-light leading-relaxed">
+              Your registration is approved. R3 Compliance will send a separate KYC request when your verification is due. Once requested, this dashboard will display the verification task and you will receive an email with instructions.
+            </p>
+            <p className="text-[11px] text-blue-800 mt-2 font-mono">
+              Registration reference: {kycState.registrationReference || '—'}
             </p>
           </div>
         </div>
@@ -474,7 +492,7 @@ export const ClientKycVerification: React.FC<ClientKycVerificationProps> = ({
       )}
 
       {/* Main Verification Form (Locked unless registration is Approved and status is not_started / action_required) */}
-      {isApproved && (
+      {isApproved && isEditable && (
         <form onSubmit={handleSubmitVerification} className="space-y-6">
           {/* Section 1: Personal & Residential Details */}
           <div className="bg-white border border-[#E2DDD3] p-6 space-y-4">

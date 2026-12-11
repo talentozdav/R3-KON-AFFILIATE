@@ -2063,16 +2063,27 @@ export async function insertClientRegistration(data: {
 
 export async function getClientRegistrations(): Promise<ClientRegistrationRecord[]> {
   if (supabaseAdmin) {
-    const { data, error } = await supabaseAdmin
-      .from('client_registrations')
-      .select('*')
-      .order('created_at', { ascending: false });
+    // Supabase applies a maximum row limit to a single response. Read every page
+    // so older approved applications are not silently omitted from compliance queues.
+    const pageSize = 1000;
+    const allRows: any[] = [];
+    for (let from = 0; ; from += pageSize) {
+      const { data, error } = await supabaseAdmin
+        .from('client_registrations')
+        .select('*')
+        .order('created_at', { ascending: false })
+        .range(from, from + pageSize - 1);
 
-    if (error) {
-      throw new Error(`Database error fetching client registrations: ${error.message}`);
+      if (error) {
+        throw new Error(`Database error fetching client registrations: ${error.message}`);
+      }
+
+      const page = data || [];
+      allRows.push(...page);
+      if (page.length < pageSize) break;
     }
 
-    return (data || []).map(mapClientRegistrationRow);
+    return allRows.map(mapClientRegistrationRow);
   }
 
   assertSupabaseInProduction();
