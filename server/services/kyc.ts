@@ -5,6 +5,7 @@ import {
   assertSupabaseInProduction,
   getClientRegistrationByEmail,
   getClientRegistrationById,
+  getClientRegistrations,
   updateClientRegistrationInvitation,
   resolveAppOrigin,
   createClientActivationToken,
@@ -385,7 +386,8 @@ export function sanitizeVerificationForClient(
       registrationStatus: registration?.status || 'PENDING',
       registrationApproved,
       verificationStatus: 'not_started' as KycStatus,
-      canStartVerification: registrationApproved,
+      canStartVerification: false,
+      kycInvitationSentAt: null,
       isUnitedStates: isUnitedStatesJurisdiction(registration?.country),
       verification: null,
       documents: [],
@@ -655,31 +657,20 @@ export async function ensureKycRecordForApprovedRegistration(
 ): Promise<InternalKycVerificationRecord> {
   const existing = await getKycVerificationByRegistrationId(reg.id);
   const now = new Date().toISOString();
-  const expiresAt = new Date(Date.now() + 14 * 24 * 60 * 60 * 1000).toISOString();
 
   if (existing) {
-    if (supabaseAdmin) {
+    if (supabaseAdmin && !existing.userId && reg.userId) {
       const { data, error } = await supabaseAdmin
         .from('client_identity_verifications')
-        .update({
-          user_id: existing.userId || reg.userId || null,
-          kyc_invitation_sent_at: now,
-          kyc_invitation_expires_at: expiresAt,
-          updated_at: now
-        })
+        .update({ user_id: reg.userId, updated_at: now })
         .eq('id', existing.id)
         .select()
         .single();
-      if (error || !data) {
-        throw new Error(`Database error updating KYC invitation record: ${error?.message || 'No record returned'}`);
-      }
+      if (error || !data) throw new Error(`Database error linking KYC record: ${error?.message || 'No record returned'}`);
       return mapVerificationRow(data);
     }
-    assertSupabaseInProduction();
+    if (!supabaseAdmin) assertSupabaseInProduction();
     existing.userId = existing.userId || reg.userId;
-    existing.kycInvitationSentAt = now;
-    existing.kycInvitationExpiresAt = expiresAt;
-    existing.updatedAt = now;
     return existing;
   }
 
@@ -694,8 +685,8 @@ export async function ensureKycRecordForApprovedRegistration(
         legal_full_name: reg.fullName,
         verified_email: reg.email.toLowerCase(),
         country: reg.country,
-        kyc_invitation_sent_at: now,
-        kyc_invitation_expires_at: expiresAt
+        kyc_invitation_sent_at: null,
+        kyc_invitation_expires_at: null
       })
       .select()
       .single();
@@ -717,25 +708,10 @@ export async function ensureKycRecordForApprovedRegistration(
       ssnProvided: false,
       livenessVerified: false,
       consentAccepted: false,
-      kycInvitationSentAt: now,
-      kycInvitationExpiresAt: expiresAt,
       createdAt: now,
       updatedAt: now
     };
     memoryVerifications.unshift(created);
-  }
-
-  if (actor) {
-    await insertReviewHistory({
-      verificationId: created.id,
-      previousStatus: undefined,
-      newStatus: 'not_started',
-      action: 'invitation_issued',
-      actorId: actor.id,
-      actorEmail: actor.email,
-      actorRole: actor.role,
-      clientMessage: 'Client registration approved; identity verification invitation issued.'
-    });
   }
 
   return created;
@@ -848,6 +824,101 @@ export async function triggerPostApprovalKycWorkflow(params: {
 }
 
 /**
+ * Issues a KYC request only when an authorised compliance user explicitly asks for it.
+ * The KYC request is separate from application approval and account activation.
+ */
+export async function requestClientKycVerification(params: {
+  registrationId: string;
+  actor: { id: string; email: string; role: string };
+  reqHeaders?: Record<string, any>;
+  ipAddress?: string;
+}) {
+  const registration = await getClientRegistrationById(params.registrationId);
+  if (!registration) {
+    const err = new Error('Client registration was not found.') as Error & { status?: number };
+    err.status = 404;
+    throw err;
+  }
+  if (registration.status !== 'APPROVED') {
+    const err = new Error('KYC can only be requested for an approved client registration.') as Error & { status?: number };
+    err.status = 409;
+    throw err;
+  }
+
+  const existing = await ensureKycRecordForApprovedRegistration(registration);
+  if (existing.kycInvitationSentAt) {
+    const err = new Error('A KYC request has already been sent for this registration.') as Error & { status?: number };
+    err.status = 409;
+    throw err;
+  }
+  if (existing.verificationStatus !== 'not_started' && existing.verificationStatus !== 'action_required') {
+    const err = new Error('This KYC dossier is already in progress or has been completed.') as Error & { status?: number };
+    err.status = 409;
+    throw err;
+  }
+
+  const now = new Date().toISOString();
+  const expiresAt = new Date(Date.now() + 14 * 24 * 60 * 60 * 1000).toISOString();
+  if (supabaseAdmin) {
+    const { error } = await supabaseAdmin.from('client_identity_verifications')
+      .update({ kyc_invitation_sent_at: now, kyc_invitation_expires_at: expiresAt, updated_at: now })
+      .eq('id', existing.id);
+    if (error) throw new Error(`Unable to record KYC request: ${error.message}`);
+  } else {
+    assertSupabaseInProduction();
+    existing.kycInvitationSentAt = now;
+    existing.kycInvitationExpiresAt = expiresAt;
+    existing.updatedAt = now;
+  }
+
+  const origin = resolveAppOrigin({ headers: params.reqHeaders });
+  const verificationUrl = `${origin}/client-portal?section=verification&ref=${encodeURIComponent(registration.referenceNumber)}`;
+  const mail = await sendClientKycInvitation({
+    email: registration.email,
+    fullName: registration.fullName,
+    referenceNumber: registration.referenceNumber,
+    verificationUrl,
+    requiresActivation: false
+  });
+
+  if (!mail.success) {
+    if (supabaseAdmin) {
+      await supabaseAdmin.from('client_identity_verifications')
+        .update({ kyc_invitation_sent_at: null, kyc_invitation_expires_at: null, updated_at: new Date().toISOString() })
+        .eq('id', existing.id);
+    } else {
+      existing.kycInvitationSentAt = undefined;
+      existing.kycInvitationExpiresAt = undefined;
+    }
+    const err = new Error(mail.error || 'KYC request email could not be sent. No request was left active.') as Error & { status?: number };
+    err.status = 502;
+    throw err;
+  }
+
+  await insertReviewHistory({
+    verificationId: existing.id,
+    previousStatus: existing.verificationStatus,
+    newStatus: existing.verificationStatus,
+    action: 'invitation_issued',
+    actorId: params.actor.id,
+    actorEmail: params.actor.email,
+    actorRole: params.actor.role,
+    clientMessage: 'R3 requested the applicant to complete KYC verification.'
+  });
+  await recordAuditLog(
+    params.actor.email,
+    params.actor.role,
+    'CLIENT_KYC_INVITATION_ISSUED',
+    'client_identity_verifications',
+    existing.id,
+    `Manual KYC request sent to approved registration ${registration.referenceNumber}.`,
+    params.ipAddress
+  ).catch(() => undefined);
+
+  return { verificationId: existing.id, verificationStatus: existing.verificationStatus, emailSent: true, requestedAt: now };
+}
+
+/**
  * Resolves the authenticated client's registration & KYC state.
  */
 export async function getClientOwnKycState(user: {
@@ -912,6 +983,12 @@ async function requireEditableApprovedClientVerification(user: { id: string; ema
 
   if (verification.userId && verification.userId !== user.id && registration.email.toLowerCase() !== user.email.toLowerCase()) {
     const err = new Error('Ownership mismatch on verification dossier.') as Error & { status?: number };
+    err.status = 403;
+    throw err;
+  }
+
+  if (!verification.kycInvitationSentAt) {
+    const err = new Error('R3 has not yet requested KYC verification for this registration. Please wait for the request notification on your dashboard or by email.') as Error & { status?: number };
     err.status = 403;
     throw err;
   }
@@ -1524,6 +1601,10 @@ export async function submitClientKycVerification(
 // ==============================================================================
 
 export async function getComplianceKycOverviewAndList() {
+  if (supabaseAdmin) {
+    const approvedRegistrations = (await getClientRegistrations()).filter(reg => reg.status === 'APPROVED');
+    await Promise.all(approvedRegistrations.map(reg => ensureKycRecordForApprovedRegistration(reg)));
+  }
   let rows: InternalKycVerificationRecord[] = [];
   if (supabaseAdmin) {
     const { data, error } = await supabaseAdmin
