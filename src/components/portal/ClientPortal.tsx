@@ -286,7 +286,7 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({ onClose, initialTab 
                     onClick={() => setActiveTab('identity_verification')}
                     className="px-4 py-2 bg-[#D4AF37] hover:bg-[#c29e2f] text-[#0A192F] text-[11px] font-semibold uppercase tracking-wider shrink-0 cursor-pointer"
                   >
-                    Open Verification Portal
+                    {kycState.kycInvitationSentAt ? 'Open Verification Portal' : 'View KYC Status'}
                   </button>
                 </div>
               )}
