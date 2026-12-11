@@ -481,7 +481,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ onClose }) => {
                   Administration & Governance Control
                 </h2>
                 <span className="text-[10px] font-mono uppercase text-[#D4AF37] px-2 py-0.5 bg-[#1A2E4C] border border-[#2A3E5C]">
-                  Role: {user?.role.replace('_', ' ')}
+                  Role: {(effectiveRole || 'staff').replace('_', ' ')}
                 </span>
               </div>
               <div className="text-xs text-stone-400 font-light flex items-center gap-2 mt-0.5">
