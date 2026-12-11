@@ -492,7 +492,7 @@ export const ClientKycVerification: React.FC<ClientKycVerificationProps> = ({
       )}
 
       {/* Main Verification Form (Locked unless registration is Approved and status is not_started / action_required) */}
-      {isApproved && kycState.kycInvitationSentAt && (
+      {isApproved && isEditable && (
         <form onSubmit={handleSubmitVerification} className="space-y-6">
           {/* Section 1: Personal & Residential Details */}
           <div className="bg-white border border-[#E2DDD3] p-6 space-y-4">
