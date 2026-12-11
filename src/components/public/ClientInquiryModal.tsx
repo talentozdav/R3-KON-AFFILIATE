@@ -251,7 +251,7 @@ export const ClientInquiryModal: React.FC<ClientInquiryModalProps> = ({
                     type="tel"
                     value={phone}
                     onChange={(e) => setPhone(e.target.value)}
-                    placeholder="e.g. +44 20 7946 0958 or +234 803 123 4567"
+                    placeholder="e.g. +44 20 7946 0958 or +1 212 555 0100"
                     className="w-full text-xs px-3.5 py-2 border border-stone-300 focus:outline-hidden focus:border-[#0A192F] bg-white transition-colors"
                   />
                 </div>
