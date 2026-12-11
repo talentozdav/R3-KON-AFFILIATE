@@ -32,7 +32,7 @@ export const AffiliatePortal: React.FC<AffiliatePortalProps> = ({ onClose }) => 
   const [data, setData] = useState<AffiliateDashboardData | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<'overview' | 'links' | 'leads' | 'conversions' | 'commissions' | 'payouts' | 'submit_lead' | 'kyc'>('overview');
+  const [activeTab, setActiveTab] = useState<'overview' | 'links' | 'leads' | 'conversions' | 'commissions' | 'payouts' | 'submit_lead' | 'kyc'>(() => new URLSearchParams(window.location.search).get('tab') === 'kyc' ? 'kyc' : 'overview');
   const [copiedLink, setCopiedLink] = useState(false);
 
   // New Lead Submission Form state
