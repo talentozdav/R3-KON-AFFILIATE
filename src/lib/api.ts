@@ -626,6 +626,14 @@ export const api = {
     });
   },
 
+
+  async getAffiliateKycStatus(): Promise<any> { return request('/api/kyc/affiliate/status'); },
+  async submitAffiliateKyc(data: any): Promise<any> { return request('/api/kyc/affiliate/submit',{method:'POST',body:JSON.stringify(data)}); },
+  async uploadAffiliateKycDocument(data: any): Promise<any> { return request('/api/kyc/affiliate/documents',{method:'POST',body:JSON.stringify(data)}); },
+  async getAdminAffiliateKyc(): Promise<any> { return request('/api/kyc/admin/affiliate-submissions'); },
+  async requestAdminAffiliateKyc(applicationId:string): Promise<any> { return request(`/api/kyc/admin/affiliate-applications/${encodeURIComponent(applicationId)}/request`,{method:'POST'}); },
+  async decideAdminAffiliateKyc(id:string,payload:any): Promise<any> { return request(`/api/kyc/admin/affiliate-submissions/${encodeURIComponent(id)}/decision`,{method:'POST',body:JSON.stringify(payload)}); },
+
   async decideAdminKycSubmission(
     id: string,
     payload: {
