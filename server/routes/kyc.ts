@@ -1,6 +1,6 @@
 import { Router, Request, Response } from 'express';
 import { AuthenticatedRequest, requireAuth, requireRoles } from '../middleware/auth.js';
-import { getAffiliateKycStatus, getAffiliateKycQueue, requestAffiliateKyc, submitAffiliateKyc, uploadAffiliateKycDocument, decideAffiliateKyc } from '../services/affiliate-kyc.js';
+import { getAffiliateKycStatus, getAffiliateKycQueue, requestAffiliateKyc, submitAffiliateKyc, uploadAffiliateKycDocument, decideAffiliateKyc, createAffiliateKycDocumentSignedUrl } from '../services/affiliate-kyc.js';
 import {
   getClientOwnKycState,
   saveClientKycDraft,
@@ -359,4 +359,9 @@ kycRouter.post('/admin/affiliate-submissions/:id/decision', requireAuth, require
   if(!['approve','reject','request_info'].includes(decision)) return res.status(400).json({error:'Invalid compliance decision'});
   try { return res.json({success:true,submission:await decideAffiliateKyc(req.params.id,decision,applicantMessage,internalNotes,{id:req.user!.id,email:req.user!.email,role:req.user!.role})}); }
   catch(err:any) { return res.status(err.status||500).json({error:'Unable to record affiliate KYC decision',message:err.message}); }
+});
+
+kycRouter.post('/admin/affiliate-documents/:docId/signed-url', requireAuth, requireRoles('compliance_officer','super_admin'), async (req: AuthenticatedRequest,res: Response) => {
+  try { return res.json({success:true,...await createAffiliateKycDocumentSignedUrl(req.params.docId)}); }
+  catch(err:any) { return res.status(err.status||500).json({error:'Unable to open affiliate KYC document',message:err.message}); }
 });
