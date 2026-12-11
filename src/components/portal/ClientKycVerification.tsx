@@ -397,6 +397,24 @@ export const ClientKycVerification: React.FC<ClientKycVerificationProps> = ({
         </div>
       )}
 
+      {/* KYC is deliberately unavailable until Compliance explicitly requests it. */}
+      {isApproved && !kycState.kycInvitationSentAt && (
+        <div className="p-5 bg-blue-50 border border-blue-200 text-blue-950 text-xs flex items-start gap-3">
+          <Clock className="w-5 h-5 text-blue-700 shrink-0 mt-0.5" />
+          <div>
+            <strong className="uppercase tracking-wider font-mono text-[11px] block mb-1">
+              KYC Verification Not Yet Requested
+            </strong>
+            <p className="font-light leading-relaxed">
+              Your registration is approved. R3 Compliance will send a separate KYC request when your verification is due. Once requested, this dashboard will display the verification task and you will receive an email with instructions.
+            </p>
+            <p className="text-[11px] text-blue-800 mt-2 font-mono">
+              Registration reference: {kycState.registrationReference || '—'}
+            </p>
+          </div>
+        </div>
+      )}
+
       {/* Action Required Instructions */}
       {kycState.verificationStatus === 'action_required' && (
         <div className="p-5 bg-amber-50 border border-amber-300 text-amber-950 text-xs flex items-start gap-3">
@@ -474,7 +492,7 @@ export const ClientKycVerification: React.FC<ClientKycVerificationProps> = ({
       )}
 
       {/* Main Verification Form (Locked unless registration is Approved and status is not_started / action_required) */}
-      {isApproved && (
+      {isApproved && kycState.kycInvitationSentAt && (
         <form onSubmit={handleSubmitVerification} className="space-y-6">
           {/* Section 1: Personal & Residential Details */}
           <div className="bg-white border border-[#E2DDD3] p-6 space-y-4">
