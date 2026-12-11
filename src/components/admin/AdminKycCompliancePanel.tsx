@@ -66,6 +66,7 @@ export const AdminKycCompliancePanel: React.FC<AdminKycCompliancePanelProps> = (
   const [clientMessage, setClientMessage] = useState('');
   const [internalNotes, setInternalNotes] = useState('');
   const [isSubmittingDecision, setIsSubmittingDecision] = useState(false);
+  const [requestingKycId, setRequestingKycId] = useState<string | null>(null);
   const [panelError, setPanelError] = useState<string | null>(null);
 
   const filteredSubmissions = submissions.filter(item => {
@@ -115,6 +116,19 @@ export const AdminKycCompliancePanel: React.FC<AdminKycCompliancePanelProps> = (
       setPanelError(err.message || 'Unable to generate temporary signed document link.');
     } finally {
       setLoadingDocId(null);
+    }
+  };
+
+  const handleRequestKyc = async (item: ComplianceKycSubmission) => {
+    setPanelError(null);
+    setRequestingKycId(item.registrationId);
+    try {
+      await api.requestAdminClientKyc(item.registrationId);
+      await onRefresh();
+    } catch (err: any) {
+      setPanelError(err.message || 'Unable to send KYC verification request.');
+    } finally {
+      setRequestingKycId(null);
     }
   };
 
@@ -241,6 +255,7 @@ export const AdminKycCompliancePanel: React.FC<AdminKycCompliancePanelProps> = (
                   <td className="py-3.5 px-4 font-mono">
                     <span className="font-semibold text-[#0A192F] block">{item.registrationReference || '—'}</span>
                     <span className="text-[10px] text-emerald-700 uppercase">Reg: {item.registrationStatus}</span>
+                    <span className="text-[10px] text-stone-500 uppercase">{item.kycInvitationSentAt ? 'KYC requested' : 'KYC not requested'}</span>
                   </td>
                   <td className="py-3.5 px-4">
                     <span className="font-medium text-[#0A192F] block">{item.legalFullName}</span>
@@ -275,6 +290,15 @@ export const AdminKycCompliancePanel: React.FC<AdminKycCompliancePanelProps> = (
                     {formatInternationalDate(item.submittedAt || item.updatedAt)}
                   </td>
                   <td className="py-3.5 px-4 text-right">
+                    {!item.kycInvitationSentAt && item.registrationStatus === 'APPROVED' && (
+                      <button
+                        onClick={() => handleRequestKyc(item)}
+                        disabled={requestingKycId === item.registrationId}
+                        className="mb-1 px-3 py-1.5 bg-[#D4AF37] hover:bg-[#c49f2f] disabled:opacity-50 text-[#0A192F] text-[11px] uppercase tracking-wider inline-flex items-center gap-1.5 cursor-pointer"
+                      >
+                        {requestingKycId === item.registrationId ? 'Sending…' : 'Request KYC'}
+                      </button>
+                    )}
                     <button
                       onClick={() => handleOpenDossier(item)}
                       className="px-3 py-1.5 bg-[#0A192F] hover:bg-[#112240] text-white text-[11px] uppercase tracking-wider inline-flex items-center gap-1.5 cursor-pointer"
