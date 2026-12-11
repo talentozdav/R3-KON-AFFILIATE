@@ -4,6 +4,16 @@ import { db as memoryDb } from './db.js';
 
 export const PRODUCTION_APP_URL = 'https://r3-konaffiliate.online';
 export const isProduction = process.env.NODE_ENV === 'production' || Boolean(process.env.VERCEL);
+export function generateR3Reference(prefix: string): string {
+  const year = new Date().getUTCFullYear();
+  const suffix = crypto.randomBytes(5).toString('hex').toUpperCase();
+  return `${prefix}-${year}-${suffix}`;
+}
+
+export function generateR3AffiliateNumber(): string {
+  return `R3-AFF-${crypto.randomBytes(5).toString('hex').toUpperCase()}`;
+}
+
 
 const DEV_EPHEMERAL_INVITE_SECRET = crypto.randomBytes(32).toString('hex');
 
@@ -622,7 +632,7 @@ export interface AffiliateApplicationRecord {
 }
 
 export async function createAffiliateApplication(data: Omit<AffiliateApplicationRecord, 'id' | 'referenceNumber' | 'status' | 'submittedAt' | 'updatedAt'>): Promise<AffiliateApplicationRecord> {
-  const ref = `R3-APP-2026-${Math.floor(1000 + Math.random() * 9000)}`;
+  const ref = generateR3Reference('R3-APP');
   const now = new Date().toISOString();
 
   if (supabaseAdmin) {
@@ -826,7 +836,7 @@ export async function createAffiliate(data: {
   referralCode: string;
   approvedRatePercent?: number;
 }): Promise<AffiliateRecord> {
-  const affNum = `R3-AFF-${Math.floor(1000 + Math.random() * 9000)}`;
+  const affNum = generateR3AffiliateNumber();
   const now = new Date().toISOString();
   const rate = data.approvedRatePercent ?? 10.0;
 
@@ -1210,7 +1220,7 @@ export async function createConversion(data: {
   verificationNotes?: string;
   verifiedBy: string;
 }): Promise<any> {
-  const txRef = `CTX-2026-${Math.floor(1000 + Math.random() * 9000)}`;
+  const txRef = generateR3Reference('CTX');
   const now = new Date().toISOString();
 
   if (supabaseAdmin) {
@@ -1476,7 +1486,7 @@ export async function generateCommission(data: {
 
   const eligibleAmount = Number(conversion.eligible_sale_amount || conversion.eligibleSaleAmount);
   const commissionAmount = Math.round((eligibleAmount * (rate / 100)) * 100) / 100;
-  const commRef = `COM-2026-${Math.floor(1000 + Math.random() * 9000)}`;
+  const commRef = generateR3Reference('COM');
 
   if (supabaseAdmin) {
     const { data: inserted, error } = await supabaseAdmin
@@ -1591,7 +1601,7 @@ export async function preparePayoutBatch(data: {
   }
 
   const totalAmount = eligible.reduce((sum: number, c: any) => sum + Number(c.commission_amount || c.commissionAmount), 0);
-  const payRef = `PAY-2026-${Math.floor(1000 + Math.random() * 9000)}`;
+  const payRef = generateR3Reference('PAY');
   const now = new Date().toISOString();
 
   if (supabaseAdmin) {
@@ -2000,7 +2010,7 @@ export async function insertClientRegistration(data: {
   requirementsBrief?: string;
   referralCode?: string;
 }): Promise<ClientRegistrationRecord> {
-  const ref = `R3-CLT-2026-${Math.floor(1000 + Math.random() * 9000)}`;
+  const ref = generateR3Reference('R3-CLT');
   const now = new Date().toISOString();
 
   if (supabaseAdmin) {
@@ -2183,7 +2193,7 @@ export async function insertClientInquiry(data: {
   briefSummary?: string;
   priority?: 'urgent' | 'high' | 'standard';
 }): Promise<{ id: string; referenceNumber: string }> {
-  const ref = `R3-INQ-2026-${Math.floor(1000 + Math.random() * 9000)}`;
+  const ref = generateR3Reference('R3-INQ');
 
   if (supabaseAdmin) {
     const { data: inserted, error } = await supabaseAdmin
