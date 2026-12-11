@@ -36,7 +36,7 @@ function AppContent() {
   const [legalModalType, setLegalModalType] = useState<'terms' | 'privacy' | null>(null);
   const [isPortalOpen, setIsPortalOpen] = useState(false);
   const [portalChoiceOpen, setPortalChoiceOpen] = useState(false);
-  const [activePortalRole, setActivePortalRole] = useState<'client' | 'affiliate' | null>(null);
+  const [activePortalRole, setActivePortalRole] = useState<'admin' | 'client' | 'affiliate' | null>(null);
 
   // Referral tracking state
   const [referredByCode, setReferredByCode] = useState<string | null>(null);
@@ -89,7 +89,7 @@ function AppContent() {
     // Staff accounts must always enter the protected administration console,
     // even when the same account also has client or affiliate memberships.
     if (hasAdministrativeAccess) {
-      setActivePortalRole(null);
+      setActivePortalRole('admin');
       setPortalChoiceOpen(false);
       setIsPortalOpen(true);
       return;
@@ -216,9 +216,11 @@ function AppContent() {
           const roles = getEffectiveUserRoles(user);
           const administrativeRoles = ['super_admin', 'affiliate_manager', 'finance_manager', 'compliance_officer'];
           const hasAdministrativeAccess = roles.some(role => administrativeRoles.includes(role));
-          const selectedPortal = activePortalRole || (
-            hasAdministrativeAccess ? 'admin' : roles.includes('affiliate') ? 'affiliate' : 'client'
-          );
+          // Privileged staff access always takes precedence over any stale member-portal
+          // selection left in component state from a previous client/affiliate session.
+          const selectedPortal = hasAdministrativeAccess
+            ? 'admin'
+            : activePortalRole || (roles.includes('affiliate') ? 'affiliate' : 'client');
 
           return selectedPortal === 'admin' ? (
             <AdminPortal onClose={() => setIsPortalOpen(false)} />
