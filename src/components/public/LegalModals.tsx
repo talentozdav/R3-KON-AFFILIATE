@@ -102,7 +102,7 @@ export const LegalModal: React.FC<LegalModalProps> = ({ isOpen, onClose, type })
                   3. Anonymization of Client Referral Data
                 </strong>
                 <p>
-                  To protect client discretion worldwide, identifying client names, email addresses, and telephone numbers are never disclosed within affiliate dashboards; entries are masked (e.g., &ldquo;Corporate Advisory (United Kingdom)&rdquo; or &ldquo;Private Principal (Nigeria)&rdquo;).
+                  To protect client discretion worldwide, identifying client names, email addresses, and telephone numbers are never disclosed within affiliate dashboards; entries are masked (e.g., &ldquo;Corporate Advisory (United Kingdom)&rdquo; or &ldquo;Private Principal (Switzerland)&rdquo;).
                 </p>
               </div>
 
