@@ -1,3 +1,4 @@
+import { AffiliateKycQueue } from './AffiliateKycQueue';
 import React, { useState } from 'react';
 import { api } from '../../lib/api';
 import { formatInternationalDate, formatInternationalTimestampUTC } from '../../lib/international';
@@ -615,6 +616,7 @@ export const AdminKycCompliancePanel: React.FC<AdminKycCompliancePanelProps> = (
           </div>
         </div>
       )}
+      <AffiliateKycQueue />
     </div>
   );
 };
