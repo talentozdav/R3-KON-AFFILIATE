@@ -402,7 +402,8 @@ export function sanitizeVerificationForClient(
     registrationApproved,
     verificationStatus: v.verificationStatus,
     canStartVerification:
-      registrationApproved && (v.verificationStatus === 'not_started' || v.verificationStatus === 'action_required'),
+      registrationApproved && Boolean(v.kycInvitationSentAt) && (v.verificationStatus === 'not_started' || v.verificationStatus === 'action_required'),
+    kycInvitationSentAt: v.kycInvitationSentAt || null,
     isUnitedStates: isUnitedStatesJurisdiction(v.country),
     verification: {
       id: v.id,
