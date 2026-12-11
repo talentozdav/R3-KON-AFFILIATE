@@ -861,10 +861,18 @@ export async function requestClientKycVerification(params: {
   const now = new Date().toISOString();
   const expiresAt = new Date(Date.now() + 14 * 24 * 60 * 60 * 1000).toISOString();
   if (supabaseAdmin) {
-    const { error } = await supabaseAdmin.from('client_identity_verifications')
+    const { data: reserved, error } = await supabaseAdmin.from('client_identity_verifications')
       .update({ kyc_invitation_sent_at: now, kyc_invitation_expires_at: expiresAt, updated_at: now })
-      .eq('id', existing.id);
+      .eq('id', existing.id)
+      .is('kyc_invitation_sent_at', null)
+      .select('id')
+      .maybeSingle();
     if (error) throw new Error(`Unable to record KYC request: ${error.message}`);
+    if (!reserved) {
+      const err = new Error('A KYC request has already been sent for this registration.') as Error & { status?: number };
+      err.status = 409;
+      throw err;
+    }
   } else {
     assertSupabaseInProduction();
     existing.kycInvitationSentAt = now;
