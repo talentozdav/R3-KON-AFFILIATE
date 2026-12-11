@@ -1393,6 +1393,127 @@ export async function submitClientKycVerification(
   return sanitizeVerificationForClient(updated, registration, docs, history);
 }
 
+/**
+ * Sends a manual KYC invitation for an approved client registration.
+ * The invitation timestamp is persisted only after Resend accepts the message.
+ * Dashboard access is gated by this timestamp, not by registration approval alone.
+ */
+export async function requestClientKycVerification(params: {
+  registrationId: string;
+  actor: { id: string; email: string; role: string };
+  reqHeaders?: Record<string, any>;
+  ipAddress?: string;
+}) {
+  const registration = await getClientRegistrationById(params.registrationId);
+  if (!registration) {
+    const err = new Error('Client registration was not found.') as Error & { status?: number };
+    err.status = 404;
+    throw err;
+  }
+  if (registration.status !== 'APPROVED') {
+    const err = new Error('KYC can only be requested after the client registration has been approved.') as Error & { status?: number };
+    err.status = 409;
+    throw err;
+  }
+
+  const verification = await ensureKycRecordForApprovedRegistration(registration);
+  if (verification.kycInvitationSentAt) {
+    const err = new Error('A KYC request has already been sent for this registration.') as Error & { status?: number };
+    err.status = 409;
+    throw err;
+  }
+  if (verification.verificationStatus !== 'not_started') {
+    const err = new Error('This KYC dossier has already progressed and cannot receive an initial invitation.') as Error & { status?: number };
+    err.status = 409;
+    throw err;
+  }
+
+  const now = new Date().toISOString();
+  const expiresAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
+  const origin = resolveAppOrigin({ headers: params.reqHeaders });
+  const verificationUrl = `${origin}/client-portal?section=identity_verification&ref=${encodeURIComponent(registration.referenceNumber)}`;
+
+  // Atomically claim the invitation slot so concurrent admin clicks cannot send duplicates.
+  if (supabaseAdmin) {
+    const { data, error } = await supabaseAdmin
+      .from('client_identity_verifications')
+      .update({
+        kyc_invitation_sent_at: now,
+        kyc_invitation_expires_at: expiresAt,
+        updated_at: now
+      })
+      .eq('id', verification.id)
+      .is('kyc_invitation_sent_at', null)
+      .eq('verification_status', 'not_started')
+      .select()
+      .maybeSingle();
+    if (error) throw new Error(`Database error preparing KYC invitation: ${error.message}`);
+    if (!data) {
+      const err = new Error('A KYC request is already in progress or this dossier has changed. Refresh the queue and try again.') as Error & { status?: number };
+      err.status = 409;
+      throw err;
+    }
+  } else {
+    assertSupabaseInProduction();
+    verification.kycInvitationSentAt = now;
+    verification.kycInvitationExpiresAt = expiresAt;
+    verification.updatedAt = now;
+  }
+
+  const emailResult = await sendClientKycInvitation({
+    email: registration.email,
+    fullName: registration.fullName,
+    referenceNumber: registration.referenceNumber,
+    verificationUrl,
+    requiresActivation: !registration.accountActivatedAt
+  });
+
+  if (!emailResult.success) {
+    if (supabaseAdmin) {
+      await supabaseAdmin
+        .from('client_identity_verifications')
+        .update({ kyc_invitation_sent_at: null, kyc_invitation_expires_at: null, updated_at: new Date().toISOString() })
+        .eq('id', verification.id)
+        .eq('kyc_invitation_sent_at', now);
+    } else {
+      verification.kycInvitationSentAt = undefined;
+      verification.kycInvitationExpiresAt = undefined;
+    }
+    const err = new Error(`KYC invitation email could not be sent: ${emailResult.error || 'Email provider rejected the message'}`) as Error & { status?: number };
+    err.status = 502;
+    throw err;
+  }
+
+  await insertReviewHistory({
+    verificationId: verification.id,
+    previousStatus: 'not_started',
+    newStatus: 'not_started',
+    action: 'invitation_sent',
+    actorId: params.actor.id,
+    actorEmail: params.actor.email,
+    actorRole: params.actor.role,
+    clientMessage: 'R3 Compliance requested identity verification. The client dashboard task is now available.'
+  });
+
+  await recordAuditLog(
+    params.actor.email,
+    params.actor.role,
+    'CLIENT_KYC_INVITATION_SENT',
+    'client_identity_verifications',
+    verification.id,
+    `Manual KYC invitation sent for approved client registration ${registration.referenceNumber}. Resend message: ${emailResult.messageId || 'accepted'}.`,
+    params.ipAddress
+  ).catch(() => undefined);
+
+  return {
+    emailSent: true,
+    messageId: emailResult.messageId,
+    verificationId: verification.id,
+    kycInvitationSentAt: now,
+    kycInvitationExpiresAt: expiresAt
+  };
+}
+
 // ==============================================================================
 // COMPLIANCE OFFICER / SUPER ADMIN OPERATIONS
 // ==============================================================================
