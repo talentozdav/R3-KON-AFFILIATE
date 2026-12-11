@@ -326,7 +326,7 @@ export const ClientKycVerification: React.FC<ClientKycVerificationProps> = ({
               Client Identity Verification Dossier
             </h3>
             <p className="text-xs text-stone-600 font-light mt-1 max-w-2xl">
-              To maintain regulatory standing across international and US engagements, R3 requires identity verification following registration approval. All uploaded files are stored privately and never exposed publicly.
+              To maintain regulatory standing across international and US engagements, R3 may request identity verification after registration approval. The verification form becomes available only after an authorised Compliance Officer sends a request. All uploaded files are stored privately and never exposed publicly.
             </p>
           </div>
 
