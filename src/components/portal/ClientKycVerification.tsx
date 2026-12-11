@@ -391,7 +391,7 @@ export const ClientKycVerification: React.FC<ClientKycVerificationProps> = ({
               Identity Verification Locked Until Registration Approval
             </strong>
             <p className="font-light leading-relaxed">
-              Your client registration application is currently <strong className="font-medium">{kycState.registrationStatus}</strong>. In accordance with R3 security policy, identity documents and tax identifiers are never collected prior to administrative approval. You will receive an email invitation from <span className="font-mono">services@r3-konaffiliate.online</span> once approved.
+              Your client registration application is currently <strong className="font-medium">{kycState.registrationStatus}</strong>. In accordance with R3 security policy, identity documents and tax identifiers are never collected prior to administrative approval. After approval, R3 Compliance will send a separate KYC request. The task will appear on your dashboard and you will receive an email.
             </p>
           </div>
         </div>
