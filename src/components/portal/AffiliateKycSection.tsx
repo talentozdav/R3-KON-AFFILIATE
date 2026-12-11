@@ -18,7 +18,7 @@ export const AffiliateKycSection:React.FC=()=>{
  const [governmentIdLast4,setGovernmentIdLast4]=useState('');
  const [consentAccepted,setConsentAccepted]=useState(false);
  const [files,setFiles]=useState<{type:string;file:File}[]>([]);
- const refresh=async()=>{setLoading(true);setError('');try{const s=await api.getAffiliateKycStatus();setState(s);const v=s.verification||{};setLegalFullName(v.fullName||'');setCountry(v.country||'');setAddressLine1(v.addressLine1||'');setCity(v.city||'');setStateProvince(v.stateProvince||'');setPostalCode(v.postalCode||'');}catch(e:any){setError(e.message||'Unable to load KYC status.');}finally{setLoading(false);}};
+ const refresh=async()=>{setLoading(true);setError('');try{const s=await api.getAffiliateKycStatus();setState(s);const v=s.verification||{};setLegalFullName(v.fullName||'');setCountry(v.country||'');setDateOfBirth(v.dateOfBirth||'');setAddressLine1(v.addressLine1||'');setCity(v.city||'');setStateProvince(v.stateProvince||'');setPostalCode(v.postalCode||'');}catch(e:any){setError(e.message||'Unable to load KYC status.');}finally{setLoading(false);}};
  useEffect(()=>{refresh();},[]);
  const toDataUrl=(file:File)=>new Promise<string>((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result||''));reader.onerror=()=>reject(new Error('Could not read file.'));reader.readAsDataURL(file);});
  const submit=async(e:React.FormEvent)=>{e.preventDefault();setBusy(true);setError('');setMessage('');try{
@@ -48,7 +48,7 @@ export const AffiliateKycSection:React.FC=()=>{
       <label className="text-xs">Postal code<input value={postalCode} onChange={e=>setPostalCode(e.target.value)} className="mt-1 w-full border p-2"/></label>
      </div>
      <div className="grid sm:grid-cols-2 gap-3">
-      <label className="text-xs">Government ID document<input required type="file" accept="image/jpeg,image/png,image/webp,application/pdf" onChange={e=>{const f=e.target.files?.[0];if(f)setFiles(prev=>[...prev.filter(x=>x.type!=='passport'),{type:'passport',file:f}]);}} className="block mt-1 w-full text-xs"/></label>
+      <label className="text-xs">Government ID document<input required type="file" accept="image/jpeg,image/png,image/webp,application/pdf" onChange={e=>{const f=e.target.files?.[0];if(f)setFiles(prev=>[...prev.filter(x=>x.type!=='passport'),{type:governmentIdType==='drivers_license'?'drivers_license':governmentIdType==='national_id'?'national_id':'passport',file:f}]);}} className="block mt-1 w-full text-xs"/></label>
       <label className="text-xs">Proof of address (optional)<input type="file" accept="image/jpeg,image/png,image/webp,application/pdf" onChange={e=>{const f=e.target.files?.[0];if(f)setFiles(prev=>[...prev.filter(x=>x.type!=='proof_of_address'),{type:'proof_of_address',file:f}]);}} className="block mt-1 w-full text-xs"/></label>
      </div>
      <label className="flex items-start gap-2 text-xs"><input type="checkbox" checked={consentAccepted} onChange={e=>setConsentAccepted(e.target.checked)} required className="mt-0.5"/> I consent to R3 Contingencies collecting and securely reviewing these identity details and documents for partnership compliance verification.</label>
