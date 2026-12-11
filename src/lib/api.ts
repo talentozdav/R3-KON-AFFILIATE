@@ -632,6 +632,7 @@ export const api = {
   async uploadAffiliateKycDocument(data: any): Promise<any> { return request('/api/kyc/affiliate/documents',{method:'POST',body:JSON.stringify(data)}); },
   async getAdminAffiliateKyc(): Promise<any> { return request('/api/kyc/admin/affiliate-submissions'); },
   async requestAdminAffiliateKyc(applicationId:string): Promise<any> { return request(`/api/kyc/admin/affiliate-applications/${encodeURIComponent(applicationId)}/request`,{method:'POST'}); },
+  async getAdminAffiliateKycDocumentSignedUrl(id:string):Promise<any>{return request(`/api/kyc/admin/affiliate-documents/${encodeURIComponent(id)}/signed-url`,{method:'POST'});},
   async decideAdminAffiliateKyc(id:string,payload:any): Promise<any> { return request(`/api/kyc/admin/affiliate-submissions/${encodeURIComponent(id)}/decision`,{method:'POST',body:JSON.stringify(payload)}); },
 
   async decideAdminKycSubmission(
