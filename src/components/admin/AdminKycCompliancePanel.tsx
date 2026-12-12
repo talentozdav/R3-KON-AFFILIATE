@@ -1,5 +1,5 @@
 import { AffiliateKycQueue } from './AffiliateKycQueue';
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { api } from '../../lib/api';
 import { formatInternationalDate, formatInternationalTimestampUTC } from '../../lib/international';
 import {
@@ -50,6 +50,7 @@ export const AdminKycCompliancePanel: React.FC<AdminKycCompliancePanelProps> = (
   onRefresh
 }) => {
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
+  const [searchTerm, setSearchTerm] = useState('');
   const [selectedDossier, setSelectedDossier] = useState<ComplianceKycSubmission | null>(null);
   const [isLoadingDossier, setIsLoadingDossier] = useState(false);
 
@@ -70,10 +71,12 @@ export const AdminKycCompliancePanel: React.FC<AdminKycCompliancePanelProps> = (
   const [requestingKycId, setRequestingKycId] = useState<string | null>(null);
   const [panelError, setPanelError] = useState<string | null>(null);
 
-  const filteredSubmissions = submissions.filter(item => {
-    if (statusFilter === 'ALL') return true;
-    return item.verificationStatus === statusFilter;
-  });
+  const filteredSubmissions = useMemo(() => submissions.filter(item => {
+    const matchesStatus = statusFilter === 'ALL' || item.verificationStatus === statusFilter;
+    const query = searchTerm.trim().toLowerCase();
+    const matchesSearch = !query || [item.registrationReference, item.legalFullName, item.verifiedEmail, item.country, item.clientCompany].some(value => String(value || '').toLowerCase().includes(query));
+    return matchesStatus && matchesSearch;
+  }), [submissions, statusFilter, searchTerm]);
 
   const handleOpenDossier = async (item: ComplianceKycSubmission) => {
     setPanelError(null);
@@ -199,10 +202,18 @@ export const AdminKycCompliancePanel: React.FC<AdminKycCompliancePanelProps> = (
         </div>
       </div>
 
+      <div className="flex flex-col sm:flex-row gap-3">
+        <div className="relative flex-1">
+          <input value={searchTerm} onChange={e => setSearchTerm(e.target.value)} placeholder="Search name, email, reference or country…" className="w-full bg-white border border-[#E2DDD3] px-4 py-3 pl-10 text-sm outline-none focus:border-[#D4AF37]" aria-label="Search client KYC dossiers" />
+          <Eye className="w-4 h-4 text-stone-400 absolute left-3 top-3.5" />
+        </div>
+        <button onClick={onRefresh} className="px-4 py-3 border border-[#E2DDD3] bg-white text-xs uppercase tracking-wider inline-flex items-center justify-center gap-2 hover:border-[#D4AF37]"><RefreshCw className="w-3.5 h-3.5"/> Refresh queue</button>
+      </div>
+
       {/* Overview Metric Strip */}
       {overview && (
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 text-xs">
-          <div className="p-4 bg-white border border-[#E2DDD3]">
+          <div className="p-4 bg-white border border-[#E2DDD3] shadow-sm rounded-sm">
             <span className="text-[10px] uppercase font-mono text-stone-500 block">Total Dossiers</span>
             <span className="font-mono text-2xl font-semibold text-[#0A192F]">{overview.total}</span>
           </div>
@@ -230,7 +241,7 @@ export const AdminKycCompliancePanel: React.FC<AdminKycCompliancePanelProps> = (
       )}
 
       {/* Submissions Table */}
-      <div className="bg-white border border-[#E2DDD3] overflow-x-auto">
+      <div className="bg-white border border-[#E2DDD3] overflow-x-auto rounded-sm shadow-sm">
         <table className="w-full text-left text-xs">
           <thead className="bg-stone-50 border-b border-[#E2DDD3] text-[10px] uppercase font-medium text-stone-600 tracking-wider">
             <tr>
@@ -247,7 +258,7 @@ export const AdminKycCompliancePanel: React.FC<AdminKycCompliancePanelProps> = (
             {filteredSubmissions.length === 0 ? (
               <tr>
                 <td colSpan={7} className="py-10 text-center text-stone-500 font-light">
-                  No client KYC dossiers found for filter '{statusFilter}'.
+                  No client KYC dossiers match these filters.
                 </td>
               </tr>
             ) : (
