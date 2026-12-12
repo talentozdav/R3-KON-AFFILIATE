@@ -1,60 +1,57 @@
 import React,{useEffect,useState} from 'react';
 import {api} from '../../lib/api';
+import {ShieldCheck,Lock,UploadCloud,CheckCircle2,Clock3,AlertCircle,FileText,RefreshCw,Send} from 'lucide-react';
+
+const statusText=(s:string)=>({not_started:'Not started',under_review:'Under review',submitted:'Submitted',action_required:'Action required',approved:'Verified',rejected:'Rejected'} as Record<string,string>)[s]||s?.replace('_',' ')||'Not started';
+const statusStyle=(s:string)=>s==='approved'?'bg-emerald-50 text-emerald-800 border-emerald-200':s==='under_review'||s==='submitted'?'bg-blue-50 text-blue-800 border-blue-200':s==='action_required'?'bg-amber-50 text-amber-800 border-amber-200':s==='rejected'?'bg-red-50 text-red-800 border-red-200':'bg-stone-100 text-stone-700 border-stone-200';
 
 export const AffiliateKycSection:React.FC=()=>{
- const [state,setState]=useState<any>(null);
- const [loading,setLoading]=useState(true);
- const [busy,setBusy]=useState(false);
- const [error,setError]=useState('');
- const [message,setMessage]=useState('');
- const [legalFullName,setLegalFullName]=useState('');
- const [dateOfBirth,setDateOfBirth]=useState('');
- const [country,setCountry]=useState('');
- const [addressLine1,setAddressLine1]=useState('');
- const [city,setCity]=useState('');
- const [stateProvince,setStateProvince]=useState('');
- const [postalCode,setPostalCode]=useState('');
- const [governmentIdType,setGovernmentIdType]=useState('passport');
- const [governmentIdLast4,setGovernmentIdLast4]=useState('');
- const [consentAccepted,setConsentAccepted]=useState(false);
+ const [state,setState]=useState<any>(null),[loading,setLoading]=useState(true),[busy,setBusy]=useState(false),[error,setError]=useState(''),[message,setMessage]=useState('');
+ const [legalFullName,setLegalFullName]=useState(''),[dateOfBirth,setDateOfBirth]=useState(''),[country,setCountry]=useState(''),[addressLine1,setAddressLine1]=useState(''),[city,setCity]=useState(''),[stateProvince,setStateProvince]=useState(''),[postalCode,setPostalCode]=useState(''),[governmentIdType,setGovernmentIdType]=useState('passport'),[governmentIdLast4,setGovernmentIdLast4]=useState(''),[consentAccepted,setConsentAccepted]=useState(false);
  const [files,setFiles]=useState<{type:string;file:File}[]>([]);
  const refresh=async()=>{setLoading(true);setError('');try{const s=await api.getAffiliateKycStatus();setState(s);const v=s.verification||{};setLegalFullName(v.fullName||'');setCountry(v.country||'');setDateOfBirth(v.dateOfBirth||'');setAddressLine1(v.addressLine1||'');setCity(v.city||'');setStateProvince(v.stateProvince||'');setPostalCode(v.postalCode||'');}catch(e:any){setError(e.message||'Unable to load KYC status.');}finally{setLoading(false);}};
  useEffect(()=>{refresh();},[]);
  const toDataUrl=(file:File)=>new Promise<string>((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result||''));reader.onerror=()=>reject(new Error('Could not read file.'));reader.readAsDataURL(file);});
+ const addFile=(type:string,file?:File)=>{if(!file)return;if(file.size>10*1024*1024){setError('Each document must be 10 MB or smaller.');return;}if(!['image/jpeg','image/png','image/webp','application/pdf'].includes(file.type)){setError('Use a JPEG, PNG, WEBP or PDF file.');return;}setFiles(prev=>[...prev.filter(x=>x.type!==type),{type,file}]);setError('');};
  const submit=async(e:React.FormEvent)=>{e.preventDefault();setBusy(true);setError('');setMessage('');try{
+   if(!files.some(f=>['passport','national_id','drivers_license'].includes(f.type)))throw new Error('Please attach your government identity document.');
    for(const item of files){await api.uploadAffiliateKycDocument({documentType:item.type,filename:item.file.name,mimeType:item.file.type,contentBase64:await toDataUrl(item.file)});}
-   const result=await api.submitAffiliateKyc({legalFullName,country,dateOfBirth,addressLine1,city,stateProvince,postalCode,governmentIdType,governmentIdLast4,consentAccepted});
-   setMessage('Your affiliate identity verification has been submitted to R3 Compliance.');setFiles([]);await refresh();
+   await api.submitAffiliateKyc({legalFullName,country,dateOfBirth,addressLine1,city,stateProvince,postalCode,governmentIdType,governmentIdLast4,consentAccepted});
+   setMessage('Your identity verification has been submitted securely to R3 Compliance.');setFiles([]);await refresh();
   }catch(e:any){setError(e.message||'Unable to submit KYC.');}finally{setBusy(false);}};
- if(loading)return <div className="p-6 text-xs text-stone-500">Loading affiliate KYC status…</div>;
- if(error&&!state)return <div className="p-5 border border-red-200 bg-red-50 text-sm text-red-800">{error}</div>;
- const v=state?.verification||{};
- return <div className="space-y-5">
-  <div className="bg-white border border-[#E2DDD3] p-5">
-   <div className="flex items-center justify-between gap-3"><div><div className="text-[10px] uppercase tracking-widest text-[#D4AF37] font-semibold">Partnership compliance</div><h3 className="font-serif text-xl text-[#0A192F]">Affiliate Identity Verification</h3><p className="text-xs text-stone-500 mt-1">Application {state?.application?.referenceNumber||'—'}</p></div><span className="px-2 py-1 border text-[10px] uppercase font-mono">{String(v.verificationStatus||'not_started').replace('_',' ')}</span></div>
-   {!v.kycInvitationSentAt?<p className="mt-5 p-4 bg-stone-50 border text-sm text-stone-700">Your partnership application has been approved. Identity verification will become available when R3 Compliance sends your KYC request.</p>:
-    ['under_review','submitted','approved','rejected'].includes(v.verificationStatus)?<div className="mt-5 p-4 bg-stone-50 border text-sm text-stone-700">Your verification is currently <strong>{v.verificationStatus.replace('_',' ')}</strong>. {v.actionRequiredMessage||v.rejectionReason||'You will be notified if further information is required.'}</div>:
-    <form onSubmit={submit} className="mt-5 space-y-4">
-     {error&&<p className="p-3 bg-red-50 border border-red-200 text-xs text-red-800">{error}</p>}{message&&<p className="p-3 bg-emerald-50 border border-emerald-200 text-xs text-emerald-800">{message}</p>}
-     <div className="grid sm:grid-cols-2 gap-3">
-      <label className="text-xs">Legal full name<input required value={legalFullName} onChange={e=>setLegalFullName(e.target.value)} className="mt-1 w-full border p-2"/></label>
-      <label className="text-xs">Date of birth<input required type="date" value={dateOfBirth} onChange={e=>setDateOfBirth(e.target.value)} className="mt-1 w-full border p-2"/></label>
-      <label className="text-xs">Country<input required value={country} onChange={e=>setCountry(e.target.value)} className="mt-1 w-full border p-2"/></label>
-      <label className="text-xs">Government ID type<select value={governmentIdType} onChange={e=>setGovernmentIdType(e.target.value)} className="mt-1 w-full border p-2"><option value="passport">Passport</option><option value="national_id">National ID</option><option value="drivers_license">Driver’s licence</option></select></label>
-      <label className="text-xs">Last four ID digits<input required maxLength={4} inputMode="numeric" value={governmentIdLast4} onChange={e=>setGovernmentIdLast4(e.target.value.replace(/\D/g,'').slice(0,4))} className="mt-1 w-full border p-2"/></label>
-      <label className="text-xs">Street address<input required value={addressLine1} onChange={e=>setAddressLine1(e.target.value)} className="mt-1 w-full border p-2"/></label>
-      <label className="text-xs">City<input required value={city} onChange={e=>setCity(e.target.value)} className="mt-1 w-full border p-2"/></label>
-      <label className="text-xs">State / Province<input value={stateProvince} onChange={e=>setStateProvince(e.target.value)} className="mt-1 w-full border p-2"/></label>
-      <label className="text-xs">Postal code<input value={postalCode} onChange={e=>setPostalCode(e.target.value)} className="mt-1 w-full border p-2"/></label>
-     </div>
-     <div className="grid sm:grid-cols-2 gap-3">
-      <label className="text-xs">Government ID document<input required type="file" accept="image/jpeg,image/png,image/webp,application/pdf" onChange={e=>{const f=e.target.files?.[0];if(f)setFiles(prev=>[...prev.filter(x=>x.type!=='passport'),{type:governmentIdType==='drivers_license'?'drivers_license':governmentIdType==='national_id'?'national_id':'passport',file:f}]);}} className="block mt-1 w-full text-xs"/></label>
-      <label className="text-xs">Proof of address (optional)<input type="file" accept="image/jpeg,image/png,image/webp,application/pdf" onChange={e=>{const f=e.target.files?.[0];if(f)setFiles(prev=>[...prev.filter(x=>x.type!=='proof_of_address'),{type:'proof_of_address',file:f}]);}} className="block mt-1 w-full text-xs"/></label>
-     </div>
-     <label className="flex items-start gap-2 text-xs"><input type="checkbox" checked={consentAccepted} onChange={e=>setConsentAccepted(e.target.checked)} required className="mt-0.5"/> I consent to R3 Contingencies collecting and securely reviewing these identity details and documents for partnership compliance verification.</label>
-     <button disabled={busy||!consentAccepted||files.length===0} className="px-5 py-3 bg-[#0A192F] text-white text-xs uppercase tracking-wider disabled:opacity-50">{busy?'Submitting…':'Submit Identity Verification'}</button>
-    </form>}
-   <button onClick={refresh} className="mt-4 text-xs underline text-stone-600">Refresh KYC status</button>
-  </div>
+ if(loading)return <div className="p-8 text-sm text-stone-500">Loading your verification workspace…</div>;
+ if(error&&!state)return <div role="alert" className="p-5 border border-red-200 bg-red-50 text-sm text-red-800">{error}</div>;
+ const v=state?.verification||{},status=v.verificationStatus||'not_started',requested=Boolean(v.kycInvitationSentAt),editable=requested&&['not_started','action_required'].includes(status);
+ return <div className="max-w-5xl space-y-5">
+  <header className="bg-[#0A192F] text-white p-5 sm:p-7 relative overflow-hidden"><div className="absolute right-5 top-5 opacity-10"><ShieldCheck className="w-24 h-24"/></div><div className="relative"><div className="flex items-center gap-2 text-[#E2C46D] text-[10px] uppercase tracking-[.22em] font-semibold"><ShieldCheck className="w-4 h-4"/> Secure partnership onboarding</div><h2 className="font-serif text-2xl sm:text-3xl mt-2">Identity verification</h2><p className="text-sm text-stone-300 mt-2 max-w-2xl">Complete the requested identity checks so our compliance team can verify your affiliate partnership.</p><div className="flex flex-wrap items-center gap-3 mt-5"><span className={`px-3 py-1.5 border text-[10px] uppercase tracking-wider ${statusStyle(status)}`}>{statusText(status)}</span><span className="text-xs text-stone-300">Application ref: {state?.application?.referenceNumber||'—'}</span></div></div></header>
+  {error&&<div role="alert" className="p-3 bg-red-50 border border-red-200 text-sm text-red-800">{error}</div>}{message&&<div role="status" className="p-3 bg-emerald-50 border border-emerald-200 text-sm text-emerald-800 flex items-center gap-2"><CheckCircle2 className="w-4 h-4"/>{message}</div>}
+  {!requested?<section className="bg-white border border-[#E2DDD3] p-6 sm:p-8"><div className="w-12 h-12 rounded-full bg-amber-50 flex items-center justify-center text-amber-700"><Clock3 className="w-6 h-6"/></div><h3 className="font-serif text-xl text-[#0A192F] mt-4">Your KYC request is pending</h3><p className="text-sm text-stone-600 mt-2 max-w-2xl">Your affiliate partnership application is approved. You do not need to submit identity documents until R3 Compliance sends a formal KYC request. We will notify you by email when it is ready.</p><div className="mt-5 flex items-center gap-2 text-xs text-stone-500"><Lock className="w-4 h-4"/> Your documents are only requested when compliance onboarding begins.</div></section>:
+  status==='approved'?<section className="bg-white border border-emerald-200 p-6 sm:p-8"><CheckCircle2 className="w-10 h-10 text-emerald-700"/><h3 className="font-serif text-xl text-[#0A192F] mt-3">Identity verification complete</h3><p className="text-sm text-stone-600 mt-2">Your identity has been verified by R3 Compliance.</p></section>:
+  status==='under_review'||status==='submitted'?<section className="bg-white border border-blue-200 p-6 sm:p-8"><Clock3 className="w-10 h-10 text-blue-700"/><h3 className="font-serif text-xl text-[#0A192F] mt-3">Your documents are under review</h3><p className="text-sm text-stone-600 mt-2">Your submission has been received. You will be contacted if further information is needed.</p></section>:
+  status==='rejected'?<section className="bg-white border border-red-200 p-6 sm:p-8"><AlertCircle className="w-10 h-10 text-red-700"/><h3 className="font-serif text-xl text-[#0A192F] mt-3">Verification not approved</h3><p className="text-sm text-stone-600 mt-2">{v.rejectionReason||'Please contact R3 Compliance for guidance.'}</p></section>:
+  <form onSubmit={submit} className="bg-white border border-[#E2DDD3]">
+   <div className="p-5 sm:p-7 border-b border-stone-100"><div className="flex items-center gap-2 text-[#A78321] text-[10px] uppercase tracking-widest font-semibold"><FileText className="w-4 h-4"/> Applicant information</div><h3 className="font-serif text-xl text-[#0A192F] mt-1">Your identity details</h3><p className="text-xs text-stone-500 mt-1">Enter the details exactly as they appear on your official identity document.</p>
+    <div className="grid sm:grid-cols-2 gap-4 mt-5">
+     <label className="text-xs font-medium text-stone-700">Legal full name<input required value={legalFullName} onChange={e=>setLegalFullName(e.target.value)} autoComplete="name" className="mt-1.5 w-full border border-[#D8D1C4] p-3 text-sm outline-none focus:border-[#A78321]"/></label>
+     <label className="text-xs font-medium text-stone-700">Date of birth<input required type="date" value={dateOfBirth} onChange={e=>setDateOfBirth(e.target.value)} className="mt-1.5 w-full border border-[#D8D1C4] p-3 text-sm outline-none focus:border-[#A78321]"/></label>
+     <label className="text-xs font-medium text-stone-700">Country of residence<input required value={country} onChange={e=>setCountry(e.target.value)} autoComplete="country-name" className="mt-1.5 w-full border border-[#D8D1C4] p-3 text-sm outline-none focus:border-[#A78321]"/></label>
+     <label className="text-xs font-medium text-stone-700">Government ID type<select value={governmentIdType} onChange={e=>setGovernmentIdType(e.target.value)} className="mt-1.5 w-full border border-[#D8D1C4] bg-white p-3 text-sm"><option value="passport">Passport</option><option value="national_id">National ID</option><option value="drivers_license">Driver’s licence</option></select></label>
+     <label className="text-xs font-medium text-stone-700">Last four ID digits<input required maxLength={4} inputMode="numeric" value={governmentIdLast4} onChange={e=>setGovernmentIdLast4(e.target.value.replace(/\D/g,'').slice(0,4))} placeholder="••••" className="mt-1.5 w-full border border-[#D8D1C4] p-3 text-sm"/></label>
+     <label className="text-xs font-medium text-stone-700">Street address<input required value={addressLine1} onChange={e=>setAddressLine1(e.target.value)} autoComplete="street-address" className="mt-1.5 w-full border border-[#D8D1C4] p-3 text-sm"/></label>
+     <label className="text-xs font-medium text-stone-700">City<input required value={city} onChange={e=>setCity(e.target.value)} autoComplete="address-level2" className="mt-1.5 w-full border border-[#D8D1C4] p-3 text-sm"/></label>
+     <label className="text-xs font-medium text-stone-700">State / Province<input value={stateProvince} onChange={e=>setStateProvince(e.target.value)} autoComplete="address-level1" className="mt-1.5 w-full border border-[#D8D1C4] p-3 text-sm"/></label>
+     <label className="text-xs font-medium text-stone-700 sm:col-span-2">Postal code<input value={postalCode} onChange={e=>setPostalCode(e.target.value)} autoComplete="postal-code" className="mt-1.5 w-full border border-[#D8D1C4] p-3 text-sm sm:max-w-xs"/></label>
+    </div>
+   </div>
+   <div className="p-5 sm:p-7 border-b border-stone-100"><div className="flex items-center gap-2 text-[#A78321] text-[10px] uppercase tracking-widest font-semibold"><UploadCloud className="w-4 h-4"/> Required documents</div><h3 className="font-serif text-xl text-[#0A192F] mt-1">Upload your supporting files</h3><p className="text-xs text-stone-500 mt-1">Accepted formats: JPEG, PNG, WEBP and PDF. Maximum 10 MB per file.</p>
+    <div className="grid sm:grid-cols-2 gap-4 mt-5">
+     <label className="border border-dashed border-[#CFC6B5] bg-[#FCFBF8] p-4 cursor-pointer hover:border-[#A78321]"><span className="flex items-center gap-2 text-sm font-medium text-[#0A192F]"><UploadCloud className="w-4 h-4"/> Government ID document *</span><span className="block text-xs text-stone-500 mt-1">Upload a clear image or PDF of your selected ID.</span><input required={!files.some(f=>['passport','national_id','drivers_license'].includes(f.type))} type="file" accept="image/jpeg,image/png,image/webp,application/pdf" onChange={e=>addFile(governmentIdType,e.target.files?.[0])} className="block w-full mt-3 text-xs"/></label>
+     <label className="border border-dashed border-[#CFC6B5] bg-[#FCFBF8] p-4 cursor-pointer hover:border-[#A78321]"><span className="flex items-center gap-2 text-sm font-medium text-[#0A192F]"><UploadCloud className="w-4 h-4"/> Proof of address</span><span className="block text-xs text-stone-500 mt-1">Optional unless requested by Compliance.</span><input type="file" accept="image/jpeg,image/png,image/webp,application/pdf" onChange={e=>addFile('proof_of_address',e.target.files?.[0])} className="block w-full mt-3 text-xs"/></label>
+    </div>
+    {files.length>0&&<div className="mt-4 space-y-2">{files.map(f=><div key={f.type} className="flex items-center justify-between gap-3 bg-stone-50 border p-3 text-xs"><span className="truncate"><FileText className="w-3.5 h-3.5 inline mr-2"/>{f.file.name}</span><button type="button" onClick={()=>setFiles(prev=>prev.filter(x=>x.type!==f.type))} className="text-red-700 underline">Remove</button></div>)}</div>}
+   </div>
+   <div className="p-5 sm:p-7 bg-[#FCFBF8]"><label className="flex items-start gap-3 text-xs text-stone-600"><input type="checkbox" checked={consentAccepted} onChange={e=>setConsentAccepted(e.target.checked)} required className="mt-0.5 accent-[#0A192F]"/>I consent to R3 Contingencies collecting and securely reviewing these identity details and documents for partnership compliance verification.</label><div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mt-5"><div className="flex items-center gap-2 text-[11px] text-stone-500"><Lock className="w-4 h-4"/> Private compliance storage · Restricted review access</div><button disabled={busy||!consentAccepted||!files.some(f=>['passport','national_id','drivers_license'].includes(f.type))} className="inline-flex items-center justify-center gap-2 bg-[#0A192F] text-white px-6 py-3 text-xs uppercase tracking-wider hover:bg-[#142b4b] disabled:opacity-50">{busy?<RefreshCw className="w-4 h-4 animate-spin"/>:<Send className="w-4 h-4"/>}{busy?'Submitting…':'Submit identity verification'}</button></div></div>
+  </form>}
+  <div className="flex justify-between items-center text-xs text-stone-500"><span className="inline-flex items-center gap-2"><Lock className="w-3.5 h-3.5"/> Your information is handled as confidential compliance data.</span><button onClick={refresh} disabled={loading} className="inline-flex items-center gap-1.5 underline hover:text-[#0A192F]"><RefreshCw className={`w-3.5 h-3.5 ${loading?'animate-spin':''}`}/>Refresh status</button></div>
  </div>;
 };
